@@ -26,7 +26,6 @@
 #include <linux/soc/qcom/smem.h>
 #include <soc/qcom/subsystem_restart.h>
 #include <linux/dma-mapping.h>
-#include <linux/fastcvpd.h>
 #include "hfi_packetization.h"
 #include "msm_cvp_debug.h"
 #include "cvp_core_hfi.h"
@@ -37,6 +36,45 @@
 #define FIRMWARE_SIZE			0X00A00000
 #define REG_ADDR_OFFSET_BITMASK	0x000FFFFF
 #define QDSS_IOVA_START 0x80001000
+
+const struct msm_cvp_hfi_defs cvp_hfi_defs[] = {
+	{
+		.size = HFI_DFS_CONFIG_CMD_SIZE,
+		.type = HFI_CMD_SESSION_CVP_DFS_CONFIG,
+		.buf_offset = 0,
+		.buf_num = 0,
+		.resp = HAL_SESSION_DFS_CONFIG_CMD_DONE,
+	},
+	{
+		.size = HFI_DFS_FRAME_CMD_SIZE,
+		.type = HFI_CMD_SESSION_CVP_DFS_FRAME,
+		.buf_offset = HFI_DFS_FRAME_BUFFERS_OFFSET,
+		.buf_num = HFI_DFS_BUF_NUM,
+		.resp = HAL_NO_RESP,
+	},
+	{
+		.size = HFI_DME_CONFIG_CMD_SIZE,
+		.type = HFI_CMD_SESSION_CVP_DME_CONFIG,
+		.buf_offset = 0,
+		.buf_num = 0,
+		.resp = HAL_SESSION_DME_CONFIG_CMD_DONE,
+	},
+	{
+		.size = HFI_DME_FRAME_CMD_SIZE,
+		.type = HFI_CMD_SESSION_CVP_DME_FRAME,
+		.buf_offset = HFI_DME_FRAME_BUFFERS_OFFSET,
+		.buf_num = HFI_DME_BUF_NUM,
+		.resp = HAL_NO_RESP,
+	},
+	{
+		.size = HFI_PERSIST_CMD_SIZE,
+		.type = HFI_CMD_SESSION_CVP_SET_PERSIST_BUFFERS,
+		.buf_offset = HFI_PERSIST_BUFFERS_OFFSET,
+		.buf_num = HFI_PERSIST_BUF_NUM,
+		.resp = HAL_NO_RESP,
+	},
+
+};
 
 static struct hal_device_data hal_ctxt;
 
@@ -97,7 +135,6 @@ static void __unload_fw(struct venus_hfi_device *device);
 static int __tzbsp_set_video_state(enum tzbsp_video_state state);
 static int __enable_subcaches(struct venus_hfi_device *device);
 static int __set_subcaches(struct venus_hfi_device *device);
-static int __release_subcaches(struct venus_hfi_device *device);
 static int __disable_subcaches(struct venus_hfi_device *device);
 static int __power_collapse(struct venus_hfi_device *device, bool force);
 static int venus_hfi_noc_error_info(void *dev);
@@ -106,6 +143,8 @@ static void interrupt_init_vpu4(struct venus_hfi_device *device);
 static void interrupt_init_vpu5(struct venus_hfi_device *device);
 static void setup_dsp_uc_memmap_vpu5(struct venus_hfi_device *device);
 static void clock_config_on_enable_vpu5(struct venus_hfi_device *device);
+
+static int __set_ubwc_config(struct venus_hfi_device *device);
 
 struct venus_hfi_vpu_ops cvp_vpu4_ops = {
 	.interrupt_init = interrupt_init_vpu4,
@@ -146,6 +185,18 @@ static inline bool is_sys_cache_present(struct venus_hfi_device *device)
 }
 
 #define ROW_SIZE 32
+
+int get_pkt_index(struct cvp_hal_session_cmd_pkt *hdr)
+{
+	int i, pkt_num = ARRAY_SIZE(cvp_hfi_defs);
+
+	for (i = 0; i < pkt_num; i++)
+		if ((cvp_hfi_defs[i].size*sizeof(unsigned int) == hdr->size) &&
+			(cvp_hfi_defs[i].type == hdr->packet_type))
+			return i;
+
+	return -EINVAL;
+}
 
 static void __dump_packet(u8 *packet, enum cvp_msg_prio log_level)
 {
@@ -318,7 +369,7 @@ static int __dsp_suspend(struct venus_hfi_device *device, bool force, u32 flags)
 	}
 
 	dprintk(CVP_DBG, "%s: suspend dsp\n", __func__);
-	rc = fastcvpd_video_suspend(flags);
+	rc = cvp_dsp_suspend(flags);
 	if (rc) {
 		dprintk(CVP_ERR, "%s: dsp suspend failed with error %d\n",
 			__func__, rc);
@@ -343,7 +394,7 @@ static int __dsp_resume(struct venus_hfi_device *device, u32 flags)
 	}
 
 	dprintk(CVP_DBG, "%s: resume dsp\n", __func__);
-	rc = fastcvpd_video_resume(flags);
+	rc = cvp_dsp_resume(flags);
 	if (rc) {
 		dprintk(CVP_ERR,
 			"%s: dsp resume failed with error %d\n",
@@ -369,7 +420,7 @@ static int __dsp_shutdown(struct venus_hfi_device *device, u32 flags)
 	}
 
 	dprintk(CVP_DBG, "%s: shutdown dsp\n", __func__);
-	rc = fastcvpd_video_shutdown(flags);
+	rc = cvp_dsp_shutdown(flags);
 	if (rc) {
 		dprintk(CVP_ERR,
 			"%s: dsp shutdown failed with error %d\n",
@@ -1148,65 +1199,6 @@ static int venus_hfi_vote_buses(void *dev, struct cvp_bus_vote_data *d, int n)
 
 }
 
-static int __core_set_resource(struct venus_hfi_device *device,
-		struct cvp_resource_hdr *resource_hdr, void *resource_value)
-{
-	struct hfi_cmd_sys_set_resource_packet *pkt;
-	u8 packet[CVP_IFACEQ_VAR_SMALL_PKT_SIZE];
-	int rc = 0;
-
-	if (!device || !resource_hdr || !resource_value) {
-		dprintk(CVP_ERR, "set_res: Invalid Params\n");
-		return -EINVAL;
-	}
-
-	pkt = (struct hfi_cmd_sys_set_resource_packet *) packet;
-
-	rc = call_hfi_pkt_op(device, sys_set_resource,
-			pkt, resource_hdr, resource_value);
-	if (rc) {
-		dprintk(CVP_ERR, "set_res: failed to create packet\n");
-		goto err_create_pkt;
-	}
-
-	rc = __iface_cmdq_write(device, pkt);
-	if (rc)
-		rc = -ENOTEMPTY;
-
-err_create_pkt:
-	return rc;
-}
-
-static int __core_release_resource(struct venus_hfi_device *device,
-		struct cvp_resource_hdr *resource_hdr)
-{
-	struct hfi_cmd_sys_release_resource_packet *pkt;
-	u8 packet[CVP_IFACEQ_VAR_SMALL_PKT_SIZE];
-	int rc = 0;
-
-	if (!device || !resource_hdr) {
-		dprintk(CVP_ERR, "release_res: Invalid Params\n");
-		return -EINVAL;
-	}
-
-	pkt = (struct hfi_cmd_sys_release_resource_packet *) packet;
-
-	rc = call_hfi_pkt_op(device, sys_release_resource,
-			pkt, resource_hdr);
-
-	if (rc) {
-		dprintk(CVP_ERR, "release_res: failed to create packet\n");
-		goto err_create_pkt;
-	}
-
-	rc = __iface_cmdq_write(device, pkt);
-	if (rc)
-		rc = -ENOTEMPTY;
-
-err_create_pkt:
-	return rc;
-}
-
 static int __tzbsp_set_video_state(enum tzbsp_video_state state)
 {
 	struct tzbsp_video_set_state_req cmd = {0};
@@ -1351,7 +1343,7 @@ static int __set_clocks(struct venus_hfi_device *device, u32 freq)
 			}
 
 			trace_msm_cvp_perf_clock_scale(cl->name, freq);
-			dprintk(CVP_PROF, "Scaling clock %s to %u\n",
+			dprintk(CVP_DBG, "Scaling clock %s to %u\n",
 					cl->name, freq);
 		}
 	}
@@ -2125,8 +2117,9 @@ static int venus_hfi_core_init(void *device)
 
 	__enable_subcaches(device);
 	__set_subcaches(device);
-
 	__dsp_send_hfi_queue(device);
+
+	__set_ubwc_config(device);
 
 	if (dev->res->pm_qos_latency_us) {
 #ifdef CONFIG_SMP
@@ -2699,11 +2692,11 @@ static int venus_hfi_session_stop(void *session)
 	return rc;
 }
 
-static int venus_hfi_session_cvp_dme_config(void *sess,
-		struct msm_cvp_internal_dmeconfig *dme_config)
+static int venus_hfi_session_send(void *sess,
+		struct cvp_kmd_hfi_packet *in_pkt)
 {
 	int rc = 0;
-	struct hfi_cmd_session_cvp_dme_config_packet pkt;
+	struct cvp_kmd_hfi_packet pkt;
 	struct hal_session *session = sess;
 	struct venus_hfi_device *device;
 
@@ -2717,171 +2710,23 @@ static int venus_hfi_session_cvp_dme_config(void *sess,
 
 	if (!__is_session_valid(device, session, __func__)) {
 		rc = -EINVAL;
-		goto dme_config_err;
+		goto err_send_pkt;
 	}
-	rc = call_hfi_pkt_op(device, session_cvp_dme_config,
-			&pkt, session, dme_config);
+	rc = call_hfi_pkt_op(device, session_cvp_hfi_packetize,
+			&pkt, session, in_pkt);
 	if (rc) {
 		dprintk(CVP_ERR,
-				"Session get buf req: failed to create pkt\n");
-		goto dme_config_err;
-	}
-
-	if (__iface_cmdq_write(session->device, &pkt))
-		rc = -ENOTEMPTY;
-	dprintk(CVP_DBG, "%s: calling __iface_cmdq_write\n", __func__);
-dme_config_err:
-	mutex_unlock(&device->lock);
-	return rc;
-}
-
-static int venus_hfi_session_cvp_dme_frame(void *sess,
-				struct msm_cvp_internal_dmeframe *dme_frame)
-{
-	int rc = 0;
-	struct hfi_cmd_session_cvp_dme_frame_packet pkt;
-	struct hal_session *session = sess;
-	struct venus_hfi_device *device;
-
-	if (!session || !session->device) {
-		dprintk(CVP_ERR, "invalid session");
-		return -ENODEV;
-	}
-
-	device = session->device;
-	mutex_lock(&device->lock);
-
-	if (!__is_session_valid(device, session, __func__)) {
-		rc = -EINVAL;
-		goto dme_frame_err;
-	}
-	rc = call_hfi_pkt_op(device, session_cvp_dme_frame,
-			&pkt, session, dme_frame);
-	if (rc) {
-		dprintk(CVP_ERR,
-				"Session get buf req: failed to create pkt\n");
-		goto dme_frame_err;
-	}
-
-	if (__iface_cmdq_write(session->device, &pkt))
-		rc = -ENOTEMPTY;
-	dprintk(CVP_DBG, "%s: done calling __iface_cmdq_write\n", __func__);
-dme_frame_err:
-	mutex_unlock(&device->lock);
-	return rc;
-}
-
-
-static int venus_hfi_session_cvp_persist(void *sess,
-		struct msm_cvp_internal_persist_cmd *pbuf_cmd)
-{
-	int rc = 0;
-	struct hfi_cmd_session_cvp_persist_packet pkt;
-	struct hal_session *session = sess;
-	struct venus_hfi_device *device;
-
-	if (!session || !session->device) {
-		dprintk(CVP_ERR, "invalid session");
-		return -ENODEV;
-	}
-
-	device = session->device;
-	mutex_lock(&device->lock);
-
-	if (!__is_session_valid(device, session, __func__)) {
-		rc = -EINVAL;
-		goto persist_err;
-	}
-	rc = call_hfi_pkt_op(device, session_cvp_persist,
-			&pkt, session, pbuf_cmd);
-	if (rc) {
-		dprintk(CVP_ERR,
-				"Failed to create persist pkt\n");
-		goto persist_err;
+				"failed to create pkt\n");
+		goto err_send_pkt;
 	}
 
 	if (__iface_cmdq_write(session->device, &pkt))
 		rc = -ENOTEMPTY;
 
-	dprintk(CVP_DBG, "%s: done calling __iface_cmdq_write\n", __func__);
-persist_err:
-	mutex_unlock(&device->lock);
-	return rc;
-}
-
-static int venus_hfi_session_cvp_dfs_config(void *sess,
-		struct msm_cvp_internal_dfsconfig *dfs_config)
-{
-	int rc = 0;
-	struct hfi_cmd_session_cvp_dfs_config_packet pkt;
-	struct hal_session *session = sess;
-	struct venus_hfi_device *device;
-
-	if (!session || !session->device) {
-		dprintk(CVP_ERR, "invalid session");
-		return -ENODEV;
-	}
-
-	device = session->device;
-	mutex_lock(&device->lock);
-
-	if (!__is_session_valid(device, session, __func__)) {
-		rc = -EINVAL;
-		goto err_create_pkt;
-	}
-	rc = call_hfi_pkt_op(device, session_cvp_dfs_config,
-			&pkt, session, dfs_config);
-	if (rc) {
-		dprintk(CVP_ERR,
-				"Session get buf req: failed to create pkt\n");
-		goto err_create_pkt;
-	}
-
-	dprintk(CVP_DBG, "%s: calling __iface_cmdq_write\n", __func__);
-	if (__iface_cmdq_write(session->device, &pkt))
-		rc = -ENOTEMPTY;
-	dprintk(CVP_DBG, "%s: done calling __iface_cmdq_write\n", __func__);
-err_create_pkt:
+err_send_pkt:
 	mutex_unlock(&device->lock);
 	return rc;
 
-	return rc;
-}
-
-static int venus_hfi_session_cvp_dfs_frame(void *sess,
-				struct msm_cvp_internal_dfsframe *dfs_frame)
-{
-	int rc = 0;
-	struct hfi_cmd_session_cvp_dfs_frame_packet pkt;
-	struct hal_session *session = sess;
-	struct venus_hfi_device *device;
-
-	if (!session || !session->device) {
-		dprintk(CVP_ERR, "invalid session");
-		return -ENODEV;
-	}
-
-	device = session->device;
-	mutex_lock(&device->lock);
-
-	if (!__is_session_valid(device, session, __func__)) {
-		rc = -EINVAL;
-		goto err_create_pkt;
-	}
-	rc = call_hfi_pkt_op(device, session_cvp_dfs_frame,
-			&pkt, session, dfs_frame);
-	if (rc) {
-		dprintk(CVP_ERR,
-				"Session get buf req: failed to create pkt\n");
-		goto err_create_pkt;
-	}
-
-	dprintk(CVP_DBG, "%s: calling __iface_cmdq_write\n", __func__);
-	if (__iface_cmdq_write(session->device, &pkt))
-		rc = -ENOTEMPTY;
-	dprintk(CVP_DBG, "%s: done calling __iface_cmdq_write\n", __func__);
-err_create_pkt:
-	mutex_unlock(&device->lock);
 	return rc;
 }
 
@@ -3895,71 +3740,11 @@ err_reg_get:
 
 static void __deinit_subcaches(struct venus_hfi_device *device)
 {
-	struct subcache_info *sinfo = NULL;
-
-	if (!device) {
-		dprintk(CVP_ERR, "deinit_subcaches: invalid device %pK\n",
-			device);
-		goto exit;
-	}
-
-	if (!is_sys_cache_present(device))
-		goto exit;
-
-	venus_hfi_for_each_subcache_reverse(device, sinfo) {
-		if (sinfo->subcache) {
-			dprintk(CVP_DBG, "deinit_subcaches: %s\n",
-				sinfo->name);
-			llcc_slice_putd(sinfo->subcache);
-			sinfo->subcache = NULL;
-		}
-	}
-
-exit:
-	return;
 }
 
 static int __init_subcaches(struct venus_hfi_device *device)
 {
-	int rc = 0;
-	struct subcache_info *sinfo = NULL;
-
-	if (!device) {
-		dprintk(CVP_ERR, "init_subcaches: invalid device %pK\n",
-			device);
-		return -EINVAL;
-	}
-
-	if (!is_sys_cache_present(device))
-		return 0;
-
-	venus_hfi_for_each_subcache(device, sinfo) {
-		if (!strcmp("cvp", sinfo->name)) {
-			sinfo->subcache = llcc_slice_getd(LLCC_CVP);
-		} else if (!strcmp("cvpfw", sinfo->name)) {
-			sinfo->subcache = llcc_slice_getd(LLCC_CVPFW);
-		} else {
-			dprintk(CVP_ERR, "Invalid subcache name %s\n",
-					sinfo->name);
-		}
-		if (IS_ERR_OR_NULL(sinfo->subcache)) {
-			rc = PTR_ERR(sinfo->subcache) ?
-				PTR_ERR(sinfo->subcache) : -EBADHANDLE;
-			dprintk(CVP_ERR,
-				 "init_subcaches: invalid subcache: %s rc %d\n",
-				sinfo->name, rc);
-			sinfo->subcache = NULL;
-			goto err_subcache_get;
-		}
-		dprintk(CVP_DBG, "init_subcaches: %s\n",
-			sinfo->name);
-	}
-
 	return 0;
-
-err_subcache_get:
-	__deinit_subcaches(device);
-	return rc;
 }
 
 static int __init_resources(struct venus_hfi_device *device,
@@ -4132,30 +3917,14 @@ static int __enable_regulators(struct venus_hfi_device *device)
 	dprintk(CVP_DBG, "Enabling regulators\n");
 
 	venus_hfi_for_each_regulator(device, rinfo) {
-		if (rinfo->has_hw_power_collapse) {
-			rc = regulator_set_mode(rinfo->regulator,
-				REGULATOR_MODE_FAST);
-			if (rc) {
-				dprintk(CVP_ERR,
-					"Failed to enable hwctrl%s: %d\n",
-						rinfo->name, rc);
-				goto err_reg_enable_failed;
-			}
-			dprintk(CVP_DBG, "Enabled regulator %s hw ctrl\n",
-					rinfo->name);
-
-		} else {
-			rc = regulator_enable(rinfo->regulator);
-			if (rc) {
-				dprintk(CVP_ERR,
-						"Failed to enable %s: %d\n",
-						rinfo->name, rc);
-				goto err_reg_enable_failed;
-			}
-
-			dprintk(CVP_DBG, "Enabled regulator %s\n",
-					rinfo->name);
+		rc = regulator_enable(rinfo->regulator);
+		if (rc) {
+			dprintk(CVP_ERR, "Failed to enable %s: %d\n",
+					rinfo->name, rc);
+			goto err_reg_enable_failed;
 		}
+
+		dprintk(CVP_DBG, "Enabled regulator %s\n", rinfo->name);
 		c++;
 	}
 
@@ -4186,165 +3955,16 @@ static int __disable_regulators(struct venus_hfi_device *device)
 
 static int __enable_subcaches(struct venus_hfi_device *device)
 {
-	int rc = 0;
-	u32 c = 0;
-	struct subcache_info *sinfo;
-
-	if (msm_cvp_syscache_disable || !is_sys_cache_present(device))
-		return 0;
-
-	/* Activate subcaches */
-	venus_hfi_for_each_subcache(device, sinfo) {
-		rc = llcc_slice_activate(sinfo->subcache);
-		if (rc) {
-			dprintk(CVP_WARN, "Failed to activate %s: %d\n",
-				sinfo->name, rc);
-			msm_cvp_res_handle_fatal_hw_error(device->res, true);
-			goto err_activate_fail;
-		}
-		sinfo->isactive = true;
-		dprintk(CVP_DBG, "Activated subcache %s\n", sinfo->name);
-		c++;
-	}
-
-	dprintk(CVP_DBG, "Activated %d Subcaches to CVP\n", c);
-
-	return 0;
-
-err_activate_fail:
-	__release_subcaches(device);
-	__disable_subcaches(device);
 	return 0;
 }
 
 static int __set_subcaches(struct venus_hfi_device *device)
 {
-	int rc = 0;
-	u32 c = 0;
-	struct subcache_info *sinfo;
-	u32 resource[CVP_MAX_SUBCACHE_SIZE];
-	struct hfi_resource_syscache_info_type *sc_res_info;
-	struct hfi_resource_subcache_type *sc_res;
-	struct cvp_resource_hdr rhdr;
-
-	if (device->res->sys_cache_res_set) {
-		dprintk(CVP_DBG, "Subcaches already set to CVP\n");
-		return 0;
-	}
-
-	memset((void *)resource, 0x0, (sizeof(u32) * CVP_MAX_SUBCACHE_SIZE));
-
-	sc_res_info = (struct hfi_resource_syscache_info_type *)resource;
-	sc_res = &(sc_res_info->rg_subcache_entries[0]);
-
-	venus_hfi_for_each_subcache(device, sinfo) {
-		if (sinfo->isactive) {
-			sc_res[c].size = sinfo->subcache->slice_size;
-			sc_res[c].sc_id = sinfo->subcache->slice_id;
-			c++;
-		}
-	}
-
-	/* Set resource to CVP for activated subcaches */
-	if (c) {
-		dprintk(CVP_DBG, "Setting %d Subcaches\n", c);
-
-		rhdr.resource_handle = sc_res_info; /* cookie */
-		rhdr.resource_id = CVP_RESOURCE_SYSCACHE;
-
-		sc_res_info->num_entries = c;
-
-		rc = __core_set_resource(device, &rhdr, (void *)sc_res_info);
-		if (rc) {
-			dprintk(CVP_WARN, "Failed to set subcaches %d\n", rc);
-			goto err_fail_set_subacaches;
-		}
-
-		venus_hfi_for_each_subcache(device, sinfo) {
-			if (sinfo->isactive)
-				sinfo->isset = true;
-		}
-
-		dprintk(CVP_DBG, "Set Subcaches done to CVP\n");
-		device->res->sys_cache_res_set = true;
-	}
-
-	return 0;
-
-err_fail_set_subacaches:
-	__disable_subcaches(device);
-
-	return 0;
-}
-
-static int __release_subcaches(struct venus_hfi_device *device)
-{
-	struct subcache_info *sinfo;
-	int rc = 0;
-	u32 c = 0;
-	u32 resource[CVP_MAX_SUBCACHE_SIZE];
-	struct hfi_resource_syscache_info_type *sc_res_info;
-	struct hfi_resource_subcache_type *sc_res;
-	struct cvp_resource_hdr rhdr;
-
-	if (msm_cvp_syscache_disable || !is_sys_cache_present(device))
-		return 0;
-
-	memset((void *)resource, 0x0, (sizeof(u32) * CVP_MAX_SUBCACHE_SIZE));
-
-	sc_res_info = (struct hfi_resource_syscache_info_type *)resource;
-	sc_res = &(sc_res_info->rg_subcache_entries[0]);
-
-	/* Release resource command to Venus */
-	venus_hfi_for_each_subcache_reverse(device, sinfo) {
-		if (sinfo->isset) {
-			/* Update the entry */
-			sc_res[c].size = sinfo->subcache->slice_size;
-			sc_res[c].sc_id = sinfo->subcache->slice_id;
-			c++;
-			sinfo->isset = false;
-		}
-	}
-
-	if (c > 0) {
-		dprintk(CVP_DBG, "Releasing %d subcaches\n", c);
-		rhdr.resource_handle = sc_res_info; /* cookie */
-		rhdr.resource_id = CVP_RESOURCE_SYSCACHE;
-
-		rc = __core_release_resource(device, &rhdr);
-		if (rc)
-			dprintk(CVP_WARN,
-				"Failed to release %d subcaches\n", c);
-	}
-
-	device->res->sys_cache_res_set = false;
-
 	return 0;
 }
 
 static int __disable_subcaches(struct venus_hfi_device *device)
 {
-	struct subcache_info *sinfo;
-	int rc = 0;
-
-	if (msm_cvp_syscache_disable || !is_sys_cache_present(device))
-		return 0;
-
-	/* De-activate subcaches */
-	venus_hfi_for_each_subcache_reverse(device, sinfo) {
-		if (sinfo->isactive) {
-			dprintk(CVP_DBG, "De-activate subcache %s\n",
-				sinfo->name);
-			rc = llcc_slice_deactivate(sinfo->subcache);
-			if (rc) {
-				dprintk(CVP_WARN,
-					"Failed to de-activate %s: %d\n",
-					sinfo->name, rc);
-			}
-			sinfo->isactive = false;
-		}
-	}
-
 	return 0;
 }
 
@@ -4381,6 +4001,35 @@ static void setup_dsp_uc_memmap_vpu5(struct venus_hfi_device *device)
 static void clock_config_on_enable_vpu5(struct venus_hfi_device *device)
 {
 		__write_register(device, CVP_WRAPPER_CPU_CLOCK_CONFIG, 0);
+}
+
+static int __set_ubwc_config(struct venus_hfi_device *device)
+{
+	u8 packet[CVP_IFACEQ_VAR_SMALL_PKT_SIZE];
+	int rc = 0;
+
+	struct hfi_cmd_sys_set_property_packet *pkt =
+		(struct hfi_cmd_sys_set_property_packet *) &packet;
+
+	if (!device->res->ubwc_config)
+		return 0;
+
+	rc = call_hfi_pkt_op(device, sys_ubwc_config, pkt,
+		device->res->ubwc_config);
+	if (rc) {
+		dprintk(CVP_WARN,
+			"ubwc config setting to FW failed\n");
+		rc = -ENOTEMPTY;
+		goto fail_to_set_ubwc_config;
+	}
+
+	if (__iface_cmdq_write(device, pkt)) {
+		rc = -ENOTEMPTY;
+		goto fail_to_set_ubwc_config;
+	}
+
+fail_to_set_ubwc_config:
+	return rc;
 }
 
 static int __venus_power_on(struct venus_hfi_device *device)
@@ -4981,11 +4630,7 @@ static void venus_init_hfi_callbacks(struct hfi_device *hdev)
 	hdev->session_continue = venus_hfi_session_continue;
 	hdev->session_stop = venus_hfi_session_stop;
 	hdev->session_get_buf_req = venus_hfi_session_get_buf_req;
-	hdev->session_cvp_dfs_config = venus_hfi_session_cvp_dfs_config;
-	hdev->session_cvp_dfs_frame = venus_hfi_session_cvp_dfs_frame;
-	hdev->session_cvp_dme_config = venus_hfi_session_cvp_dme_config;
-	hdev->session_cvp_dme_frame = venus_hfi_session_cvp_dme_frame;
-	hdev->session_cvp_persist = venus_hfi_session_cvp_persist;
+	hdev->session_cvp_hfi_send = venus_hfi_session_send;
 	hdev->session_flush = venus_hfi_session_flush;
 	hdev->session_set_property = venus_hfi_session_set_property;
 	hdev->session_get_property = venus_hfi_session_get_property;

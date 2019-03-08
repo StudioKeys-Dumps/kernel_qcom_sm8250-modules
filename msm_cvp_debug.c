@@ -8,7 +8,7 @@
 #include "msm_cvp_debug.h"
 #include "cvp_hfi_api.h"
 
-int msm_cvp_debug = CVP_ERR | CVP_WARN | CVP_DBG;
+int msm_cvp_debug = CVP_ERR | CVP_WARN;
 EXPORT_SYMBOL(msm_cvp_debug);
 
 int msm_cvp_debug_out = CVP_OUT_PRINTK;
@@ -196,7 +196,7 @@ struct dentry *msm_cvp_debugfs_init_drv(void)
 			&msm_cvp_thermal_mitigation_disabled) &&
 	__debugfs_create(u32, "core_clock_voting",
 			&msm_cvp_clock_voting) &&
-	__debugfs_create(bool, "disable_cvp_syscache",
+	__debugfs_create(bool, "disable_video_syscache",
 			&msm_cvp_syscache_disable);
 
 #undef __debugfs_create

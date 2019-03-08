@@ -221,6 +221,23 @@ enum vpu_version {
 	VPU_VERSION_5,
 };
 
+struct msm_cvp_ubwc_config_data {
+	struct {
+		u32 max_channel_override : 1;
+		u32 mal_length_override : 1;
+		u32 hb_override : 1;
+		u32 bank_swzl_level_override : 1;
+		u32 bank_spreading_override : 1;
+		u32 reserved : 27;
+	} override_bit_info;
+
+	u32 max_channels;
+	u32 mal_length;
+	u32 highest_bank_bit;
+	u32 bank_swzl_level;
+	u32 bank_spreading;
+};
+
 #define IS_VPU_4(ver) \
 	(ver == VPU_VERSION_4)
 
@@ -239,6 +256,7 @@ struct msm_cvp_platform_data {
 	phys_addr_t gcc_register_base;
 	uint32_t gcc_register_size;
 	uint32_t vpu_ver;
+	struct msm_cvp_ubwc_config_data *ubwc_config;
 };
 
 struct msm_cvp_format {
@@ -517,13 +535,7 @@ struct msm_video_buffer {
 struct msm_cvp_internal_buffer {
 	struct list_head list;
 	struct msm_smem smem;
-	struct msm_cvp_buffer buf;
-};
-
-struct msm_cvp_internal_send_cmd {
-	struct list_head list;
-	struct msm_smem smem;
-	struct msm_cvp_send_cmd send_cmd;
+	struct cvp_kmd_buffer buf;
 };
 
 void msm_cvp_comm_handle_thermal_event(void);

@@ -426,6 +426,50 @@ inline int cvp_create_pkt_cmd_sys_session_init(
 	return rc;
 }
 
+static int create_pkt_cmd_sys_ubwc_config(
+		struct hfi_cmd_sys_set_property_packet *pkt,
+		struct msm_cvp_ubwc_config_data *ubwc_config)
+{
+	int rc = 0;
+	struct hfi_cmd_sys_set_ubwc_config_packet_type *hfi;
+
+	if (!pkt)
+		return -EINVAL;
+
+	pkt->size = sizeof(struct hfi_cmd_sys_set_property_packet) +
+		sizeof(struct hfi_cmd_sys_set_ubwc_config_packet_type)
+		+ sizeof(u32);
+
+	pkt->packet_type = HFI_CMD_SYS_SET_PROPERTY;
+	pkt->num_properties = 1;
+	pkt->rg_property_data[0] = HFI_PROPERTY_SYS_UBWC_CONFIG;
+	hfi = (struct hfi_cmd_sys_set_ubwc_config_packet_type *)
+		&pkt->rg_property_data[1];
+
+	hfi->max_channels = ubwc_config->max_channels;
+	hfi->override_bit_info.max_channel_override =
+		ubwc_config->override_bit_info.max_channel_override;
+
+	hfi->mal_length = ubwc_config->mal_length;
+	hfi->override_bit_info.mal_length_override =
+		ubwc_config->override_bit_info.mal_length_override;
+
+	hfi->highest_bank_bit = ubwc_config->highest_bank_bit;
+	hfi->override_bit_info.hb_override =
+		ubwc_config->override_bit_info.hb_override;
+
+	hfi->bank_swzl_level = ubwc_config->bank_swzl_level;
+	hfi->override_bit_info.bank_swzl_level_override =
+		ubwc_config->override_bit_info.bank_swzl_level_override;
+
+	hfi->bank_spreading = ubwc_config->bank_spreading;
+	hfi->override_bit_info.bank_spreading_override =
+		ubwc_config->override_bit_info.bank_spreading_override;
+	hfi->size = sizeof(struct hfi_cmd_sys_set_ubwc_config_packet_type);
+
+	return rc;
+}
+
 int cvp_create_pkt_cmd_session_cmd(struct cvp_hal_session_cmd_pkt *pkt,
 			int pkt_type, struct hal_session *session)
 {
@@ -666,9 +710,20 @@ int cvp_create_pkt_cmd_session_release_buffers(
 
 	pkt->packet_type = HFI_CMD_SESSION_CVP_RELEASE_BUFFERS;
 	pkt->session_id = hash32_ptr(session);
-	pkt->buffer_type = 0xdeadbeef;
-	pkt->num_buffers = 0;
-	pkt->size = sizeof(struct hfi_cmd_session_cvp_release_buffers_packet);
+	pkt->num_buffers = buffer_info->num_buffers;
+
+	if (buffer_info->buffer_type == HAL_BUFFER_OUTPUT ||
+		buffer_info->buffer_type == HAL_BUFFER_OUTPUT2) {
+		dprintk(CVP_ERR, "%s: deprecated buffer_type\n", __func__);
+		return -EINVAL;
+	}
+
+	pkt->size = sizeof(struct hfi_cmd_session_set_buffers_packet) +
+		((buffer_info->num_buffers - 1) * sizeof(u32));
+
+	pkt->buffer_type = get_hfi_buffer(buffer_info->buffer_type);
+	if (!pkt->buffer_type)
+		return -EINVAL;
 
 	return 0;
 }
@@ -798,170 +853,41 @@ int cvp_create_pkt_cmd_session_get_buf_req(
 	return rc;
 }
 
-int cvp_create_pkt_cmd_session_cvp_dfs_config(
-		struct hfi_cmd_session_cvp_dfs_config_packet *pkt,
+int cvp_create_pkt_cmd_hfi_packetize(
+		struct cvp_kmd_hfi_packet *out_pkt,
 		struct hal_session *session,
-		struct msm_cvp_internal_dfsconfig *dfs_config)
+		struct cvp_kmd_hfi_packet *in_pkt)
 {
-	struct hfi_cmd_session_hdr *ptr =
-		(struct hfi_cmd_session_hdr *)pkt;
+	int def_idx;
+	struct cvp_hal_session_cmd_pkt *ptr =
+		(struct cvp_hal_session_cmd_pkt *)in_pkt;
 
-	if (!pkt || !session)
+	if (!out_pkt || !in_pkt || !session)
 		return -EINVAL;
 
-	memcpy(pkt, &dfs_config->dfs_config,
-		CVP_DFS_CONFIG_CMD_SIZE*sizeof(unsigned int));
+	def_idx = get_pkt_index(ptr);
+	if (def_idx < 0)
+		goto error_hfi_packet;
 
-	if (ptr->size != CVP_DFS_CONFIG_CMD_SIZE*sizeof(unsigned int))
-		goto error_dfs_config;
+	if (cvp_hfi_defs[def_idx].type != ptr->packet_type)
+		goto error_hfi_packet;
 
-	if (ptr->packet_type != HFI_CMD_SESSION_CVP_DFS_CONFIG)
-		goto error_dfs_config;
+	if ((cvp_hfi_defs[def_idx].size*sizeof(unsigned int)) != ptr->size)
+		goto error_hfi_packet;
 
 	if (ptr->session_id != hash32_ptr(session))
-		goto error_dfs_config;
+		goto error_hfi_packet;
+
+	memcpy(out_pkt, in_pkt, ptr->size);
 
 	return 0;
 
-error_dfs_config:
-	dprintk(CVP_ERR, "%s: size=%d type=%d sessionid=%d\n",
+error_hfi_packet:
+	dprintk(CVP_ERR, "%s incorrect packet: size=%d type=%d sessionid=%d\n",
 		__func__, ptr->size, ptr->packet_type, ptr->session_id);
 
 	return -EINVAL;
 }
-
-
-int cvp_create_pkt_cmd_session_cvp_dfs_frame(
-		struct hfi_cmd_session_cvp_dfs_frame_packet *pkt,
-		struct hal_session *session,
-		struct msm_cvp_internal_dfsframe *dfs_frame)
-{
-	struct hfi_cmd_session_hdr *ptr =
-		(struct hfi_cmd_session_hdr *)pkt;
-
-	if (!pkt || !session)
-		return -EINVAL;
-
-	memcpy(pkt, &dfs_frame->dfs_frame,
-		CVP_DFS_FRAME_CMD_SIZE*sizeof(unsigned int));
-
-	if (ptr->size != CVP_DFS_FRAME_CMD_SIZE*sizeof(unsigned int))
-		goto error_dfs_frame;
-
-	if (ptr->packet_type != HFI_CMD_SESSION_CVP_DFS_FRAME)
-		goto error_dfs_frame;
-
-	if (ptr->session_id != hash32_ptr(session))
-		goto error_dfs_frame;
-
-
-	return 0;
-
-error_dfs_frame:
-	dprintk(CVP_ERR, "%s: size=%d type=%d sessionid=%d\n",
-		__func__, ptr->size, ptr->packet_type, ptr->session_id);
-
-	return -EINVAL;
-}
-
-int cvp_create_pkt_cmd_session_cvp_dme_config(
-		struct hfi_cmd_session_cvp_dme_config_packet *pkt,
-		struct hal_session *session,
-		struct msm_cvp_internal_dmeconfig *dme_config)
-{
-	struct hfi_cmd_session_hdr *ptr =
-		(struct hfi_cmd_session_hdr *)pkt;
-
-	if (!pkt || !session)
-		return -EINVAL;
-
-	memcpy(pkt, &dme_config->dme_config,
-		CVP_DME_CONFIG_CMD_SIZE*sizeof(unsigned int));
-
-	if (ptr->size != CVP_DME_CONFIG_CMD_SIZE*sizeof(unsigned int))
-		goto error_dme_config;
-
-	if (ptr->packet_type != HFI_CMD_SESSION_CVP_DME_CONFIG)
-		goto error_dme_config;
-
-	if (ptr->session_id != hash32_ptr(session))
-		goto error_dme_config;
-
-	return 0;
-
-error_dme_config:
-	dprintk(CVP_ERR, "%s: size=%d type=%d sessionid=%d\n",
-		__func__, ptr->size, ptr->packet_type, ptr->session_id);
-
-	return -EINVAL;
-}
-
-
-int cvp_create_pkt_cmd_session_cvp_dme_frame(
-		struct hfi_cmd_session_cvp_dme_frame_packet *pkt,
-		struct hal_session *session,
-		struct msm_cvp_internal_dmeframe *dme_frame)
-{
-	struct hfi_cmd_session_hdr *ptr =
-		(struct hfi_cmd_session_hdr *)pkt;
-
-	if (!pkt || !session)
-		return -EINVAL;
-
-	memcpy(pkt, &dme_frame->dme_frame,
-		CVP_DME_FRAME_CMD_SIZE*sizeof(unsigned int));
-
-	if (ptr->size != CVP_DME_FRAME_CMD_SIZE*sizeof(unsigned int))
-		goto error_dme_frame;
-
-	if (ptr->packet_type != HFI_CMD_SESSION_CVP_DME_FRAME)
-		goto error_dme_frame;
-
-	if (ptr->session_id != hash32_ptr(session))
-		goto error_dme_frame;
-
-	return 0;
-
-error_dme_frame:
-	dprintk(CVP_ERR, "%s: size=%d type=%d sessionid=%d\n",
-		__func__, ptr->size, ptr->packet_type, ptr->session_id);
-
-	return -EINVAL;
-}
-
-int cvp_create_pckt_cmd_session_cvp_persist(
-		struct hfi_cmd_session_cvp_persist_packet *pkt,
-		struct hal_session *session,
-		struct msm_cvp_internal_persist_cmd *pbuf_cmd)
-{
-	struct hfi_cmd_session_hdr *ptr =
-		(struct hfi_cmd_session_hdr *)pkt;
-
-	if (!pkt || !session)
-		return -EINVAL;
-
-	memcpy(pkt, &pbuf_cmd->persist_cmd,
-		CVP_PERSIST_CMD_SIZE*sizeof(unsigned int));
-
-	if (ptr->size != CVP_PERSIST_CMD_SIZE*sizeof(unsigned int))
-		goto error_persist;
-
-	if (ptr->packet_type != HFI_CMD_SESSION_CVP_SET_PERSIST_BUFFERS)
-		goto error_persist;
-
-	if (ptr->session_id != hash32_ptr(session))
-		goto error_persist;
-
-	return 0;
-
-error_persist:
-	dprintk(CVP_ERR, "%s: size=%d type=%d sessionid=%d\n",
-		__func__, ptr->size, ptr->packet_type, ptr->session_id);
-
-	return -EINVAL;
-
-}
-
 
 int cvp_create_pkt_cmd_session_flush(struct hfi_cmd_session_flush_packet *pkt,
 			struct hal_session *session, enum hal_flush flush_mode)
@@ -2152,6 +2078,7 @@ static struct hfi_packetization_ops hfi_default = {
 	.sys_release_resource = cvp_create_pkt_cmd_sys_release_resource,
 	.sys_ping = cvp_create_pkt_cmd_sys_ping,
 	.sys_image_version = cvp_create_pkt_cmd_sys_image_version,
+	.sys_ubwc_config = create_pkt_cmd_sys_ubwc_config,
 	.ssr_cmd = cvp_create_pkt_ssr_cmd,
 	.session_init = cvp_create_pkt_cmd_sys_session_init,
 	.session_cmd = cvp_create_pkt_cmd_session_cmd,
@@ -2166,16 +2093,7 @@ static struct hfi_packetization_ops hfi_default = {
 	.session_flush = cvp_create_pkt_cmd_session_flush,
 	.session_get_property = cvp_create_pkt_cmd_session_get_property,
 	.session_set_property = cvp_create_pkt_cmd_session_set_property,
-	.session_cvp_dfs_config =
-		cvp_create_pkt_cmd_session_cvp_dfs_config,
-	.session_cvp_dfs_frame =
-		cvp_create_pkt_cmd_session_cvp_dfs_frame,
-	.session_cvp_dme_config =
-		cvp_create_pkt_cmd_session_cvp_dme_config,
-	.session_cvp_dme_frame =
-		cvp_create_pkt_cmd_session_cvp_dme_frame,
-	.session_cvp_persist =
-		cvp_create_pckt_cmd_session_cvp_persist,
+	.session_cvp_hfi_packetize = cvp_create_pkt_cmd_hfi_packetize,
 };
 
 struct hfi_packetization_ops *cvp_hfi_get_pkt_ops_handle(
