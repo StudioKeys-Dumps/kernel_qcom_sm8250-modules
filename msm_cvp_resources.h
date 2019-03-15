@@ -193,7 +193,6 @@ struct msm_cvp_platform_resources {
 	uint32_t vpu_ver;
 	uint32_t fw_cycles;
 	uint32_t bus_devfreq_on;
-	struct msm_cvp_ubwc_config_data *ubwc_config;
 };
 
 static inline bool is_iommu_present(struct msm_cvp_platform_resources *res)
