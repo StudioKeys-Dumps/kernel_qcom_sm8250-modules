@@ -10,6 +10,11 @@
 #include "synx_api.h"
 #include "synx_util.h"
 
+bool synx_debugfs_enabled(void)
+{
+	return synx_dev->debugfs_root != NULL;
+}
+
 bool is_valid_type(u32 type)
 {
 	if (type < SYNX_MAX_BIND_TYPES)
@@ -138,20 +143,17 @@ int synx_deinit_object(struct synx_table_row *row)
 	struct synx_callback_info *synx_cb, *temp_cb;
 	struct synx_cb_data  *upayload_info, *temp_upayload;
 
-	if (!row || !synx_dev)
+	if (!row)
 		return -EINVAL;
 
 	synx_obj = row->synx_obj;
 
-	spin_lock_bh(&synx_dev->idr_lock);
 	if ((struct synx_table_row *)idr_remove(&synx_dev->synx_ids,
 			row->synx_obj) != row) {
 		pr_err("removing data in idr table failed 0x%x\n",
 			row->synx_obj);
-		spin_unlock_bh(&synx_dev->idr_lock);
 		return -EINVAL;
 	}
-	spin_unlock_bh(&synx_dev->idr_lock);
 
 	/*
 	 * release the fence memory only for individual obj.
@@ -486,15 +488,9 @@ u32 synx_status_locked(struct synx_table_row *row)
 void *synx_from_handle(s32 synx_obj)
 {
 	s32 base;
-	struct synx_table_row *row;
-
-	if (!synx_dev)
-		return NULL;
-
-	spin_lock_bh(&synx_dev->idr_lock);
-	row = (struct synx_table_row *) idr_find(&synx_dev->synx_ids,
+	struct synx_table_row *row =
+		(struct synx_table_row *) idr_find(&synx_dev->synx_ids,
 		synx_obj);
-	spin_unlock_bh(&synx_dev->idr_lock);
 
 	if (!row) {
 		pr_err(
@@ -516,15 +512,8 @@ void *synx_from_handle(s32 synx_obj)
 s32 synx_create_handle(void *pObj)
 {
 	s32 base = current->tgid << 16;
-	s32 id;
-
-	if (!synx_dev)
-		return -EINVAL;
-
-	spin_lock_bh(&synx_dev->idr_lock);
-	id = idr_alloc(&synx_dev->synx_ids, pObj,
-			base, base + 0x10000, GFP_ATOMIC);
-	spin_unlock_bh(&synx_dev->idr_lock);
+	s32 id = idr_alloc(&synx_dev->synx_ids, pObj,
+					base, base + 0x10000, GFP_ATOMIC);
 
 	pr_debug("generated Id: 0x%x, base: 0x%x, client: 0x%x\n",
 		id, base, current->tgid);
@@ -578,20 +567,49 @@ void *synx_from_key(s32 id, u32 secure_key)
 {
 	struct synx_table_row *row = NULL;
 
-	if (!synx_dev)
-		return NULL;
-
-	spin_lock_bh(&synx_dev->idr_lock);
 	row = (struct synx_table_row *) idr_find(&synx_dev->synx_ids, id);
 	if (!row) {
 		pr_err("invalid synx obj 0x%x\n", id);
-		spin_unlock_bh(&synx_dev->idr_lock);
 		return NULL;
 	}
-	spin_unlock_bh(&synx_dev->idr_lock);
 
 	if (row->secure_key != secure_key)
 		row = NULL;
 
 	return row;
 }
+
+void generate_timestamp(char *timestamp, size_t size)
+{
+	struct timeval tv;
+	struct tm tm;
+
+	do_gettimeofday(&tv);
+	time_to_tm(tv.tv_sec, 0, &tm);
+	snprintf(timestamp, size, "%02d-%02d %02d:%02d:%02d",
+		tm.tm_mon + 1, tm.tm_mday, tm.tm_hour,
+		tm.tm_min, tm.tm_sec);
+
+}
+
+void log_synx_error(s32 error_code, s32 synx_obj)
+{
+	struct error_node *err_node;
+
+	if (!synx_debugfs_enabled())
+		return;
+
+	err_node = kzalloc(sizeof(*err_node), GFP_KERNEL);
+	if (!err_node)
+		return;
+
+	err_node->error_code = error_code;
+	err_node->synx_obj = synx_obj;
+	generate_timestamp(err_node->timestamp,
+		sizeof(err_node->timestamp));
+	spin_lock_bh(&synx_dev->synx_node_list_lock);
+	list_add(&err_node->node,
+		&synx_dev->synx_debug_head);
+	spin_unlock_bh(&synx_dev->synx_node_list_lock);
+}
+
