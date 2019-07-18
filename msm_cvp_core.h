@@ -9,7 +9,6 @@
 #include <linux/poll.h>
 #include <linux/videodev2.h>
 #include <linux/types.h>
-#include <linux/dma-buf.h>
 #include <linux/msm_ion.h>
 #include <media/msm_cvp_private.h>
 #include <media/msm_cvp_utils.h>
@@ -52,7 +51,7 @@ enum hal_buffer {
 
 struct cvp_dma_mapping_info {
 	struct device *dev;
-	struct dma_iommu_mapping *mapping;
+	struct iommu_domain *domain;
 	struct sg_table *table;
 	struct dma_buf_attachment *attach;
 	struct dma_buf *buf;
@@ -62,7 +61,7 @@ struct cvp_dma_mapping_info {
 struct msm_cvp_smem {
 	u32 refcount;
 	s32 fd;
-	struct dma_buf *dma_buf;
+	void *dma_buf;
 	void *kvaddr;
 	u32 device_addr;
 	dma_addr_t dma_handle;
