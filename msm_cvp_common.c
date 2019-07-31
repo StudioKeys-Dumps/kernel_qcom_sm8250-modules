@@ -773,7 +773,6 @@ void cvp_handle_cmd_response(enum hal_command_response cmd, void *data)
 	case HAL_SESSION_FD_CONFIG_CMD_DONE:
 	case HAL_SESSION_MODEL_BUF_CMD_DONE:
 	case HAL_SESSION_ICA_FRAME_CMD_DONE:
-	case HAL_SESSION_FD_FRAME_CMD_DONE:
 		cvp_handle_session_cmd_done(cmd, data);
 		break;
 	default:
@@ -1267,7 +1266,7 @@ int msm_cvp_comm_try_state(struct msm_cvp_inst *inst, int state)
 	case MSM_CVP_CORE_INVALID:
 		dprintk(CVP_INFO, "Sending core uninit\n");
 		rc = msm_cvp_deinit_core(inst);
-		if (rc || state == get_flipped_state(inst->state, state))
+		if (rc || state <= get_flipped_state(inst->state, state))
 			break;
 	default:
 		dprintk(CVP_ERR, "State not recognized\n");
