@@ -22,6 +22,7 @@ static int dsi_pll_clock_register(struct platform_device *pdev,
 
 	switch (pll_res->pll_revision) {
 	case DSI_PLL_5NM:
+	case DSI_PLL_7NM_V4_1:
 		rc = dsi_pll_clock_register_5nm(pdev, pll_res);
 		break;
 	case DSI_PLL_4NM:
@@ -308,6 +309,8 @@ int dsi_pll_init(struct platform_device *pdev, struct dsi_pll_resource **pll)
 		pll_res->pll_revision = DSI_PLL_5NM;
 	else if (!strcmp(label, "dsi_pll_14nm"))
 		pll_res->pll_revision = DSI_PLL_14NM;
+	else if (!strcmp(label, "dsi_pll_7nm_v4_1"))
+		pll_res->pll_revision = DSI_PLL_7NM_V4_1;
 	else
 		return -ENOTSUPP;
 

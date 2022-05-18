@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ *
  * Copyright (c) 2016-2021, The Linux Foundation. All rights reserved.
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
@@ -67,6 +69,13 @@ static inline bool dsi_pll_5nm_is_hw_revision(
 		struct dsi_pll_resource *rsc)
 {
 	return (rsc->pll_revision == DSI_PLL_5NM) ?
+		true : false;
+}
+
+static inline bool dsi_pll_7nm_v4_1_is_hw_revision(
+		struct dsi_pll_resource *rsc)
+{
+	return (rsc->pll_revision == DSI_PLL_7NM_V4_1) ?
 		true : false;
 }
 
