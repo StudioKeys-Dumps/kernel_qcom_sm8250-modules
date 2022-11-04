@@ -71,6 +71,14 @@ struct sde_edid_hdr_data {
 	u32 min_luminance;
 };
 
+/*
+ * struct sink_hdmi_vsdb_block - HDMI Vendor Specific Data Block
+ * @supports_ai: sink accepts ACP, ISRC1 and ISRC2 packets
+ */
+struct sink_hdmi_vsdb_block {
+	bool supports_ai;
+};
+
 struct sde_edid_sink_caps {
 	u32 max_pclk_in_hz;
 	bool scdc_present;
@@ -94,6 +102,7 @@ struct sde_edid_ctrl {
 	char vendor_id[EDID_VENDOR_ID_SIZE];
 	struct sde_edid_sink_caps sink_caps;
 	struct sde_edid_hdr_data hdr_data;
+	struct sink_hdmi_vsdb_block hdmi_vsdb;
 };
 
 /**

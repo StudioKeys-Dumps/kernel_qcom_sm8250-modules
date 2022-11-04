@@ -485,6 +485,7 @@ static void _sde_edid_extract_hdmi_vsdb_block(struct drm_connector *connector,
 	}
 
 	info = &connector->display_info;
+	memset(&edid_ctrl->hdmi_vsdb, 0, sizeof(edid_ctrl->hdmi_vsdb));
 	cea = sde_find_cea_extension(edid_ctrl->edid);
 
 	if (!cea) {
@@ -499,6 +500,9 @@ static void _sde_edid_extract_hdmi_vsdb_block(struct drm_connector *connector,
 
 	sde_for_each_cea_db(cea, i, start, end) {
 		if (sde_cea_db_is_hdmi_vsdb(&cea[i])) {
+			if (sde_cea_db_payload_len(&cea[i]) >= 6)
+				edid_ctrl->hdmi_vsdb.supports_ai =
+					cea[i + 6] & BIT(7);
 			if (sde_cea_db_payload_len(&cea[i]) <= 6) {
 				SDE_DEBUG("No HDMI 1.4x VSDB Max TMDS BLK\n");
 				info->max_tmds_clock = MAX_TMDS_300_MHZ;
