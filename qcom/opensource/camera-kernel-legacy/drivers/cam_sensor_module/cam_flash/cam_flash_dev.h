@@ -179,6 +179,9 @@ struct cam_flash_func_tbl {
  * @io_master_info      : Information about the communication master
  * @i2c_data            : I2C register settings
  * @last_flush_req      : last request to flush
+ * @led_cldev_en        : LED Class Device Available
+ * @pmic_lcdev          : handle to led class device
+ * @pmic_flcdev         : handle to led class device flash
  */
 struct cam_flash_ctrl {
 	char device_name[CAM_CTX_DEV_NAME_MAX_LENGTH];
@@ -208,6 +211,9 @@ struct cam_flash_ctrl {
 	struct i2c_data_settings            i2c_data;
 	uint32_t                            last_flush_req;
 	uint32_t                            open_cnt;
+	uint32_t                            led_cldev_en;
+	struct led_classdev                *pmic_lcdev[CAM_FLASH_MAX_LED_TRIGGERS];
+	struct led_classdev_flash          *pmic_flcdev[CAM_FLASH_MAX_LED_TRIGGERS];
 };
 
 int cam_flash_pmic_gpio_pkt_parser(

@@ -29,6 +29,7 @@ def _define_target_modules(target, variant, registry, modules, config_options = 
         soc_label("{}/drivers/firmware/qcom/qcom-scm".format(kernel_build)),
         soc_label("{}/drivers/iommu/msm_dma_iommu_mapping".format(kernel_build)),
         soc_label("{}/drivers/iommu/qcom_iommu_util".format(kernel_build)),
+        soc_label("{}/drivers/leds/flash/leds-qcom-flash".format(kernel_build)),
         soc_label("{}/drivers/soc/qcom/llcc-qcom".format(kernel_build)),
         soc_label("{}/drivers/soc/qcom/mem_buf/mem_buf_dev".format(kernel_build)),
         soc_label("{}/drivers/soc/qcom/secure_buffer".format(kernel_build)),
