@@ -1527,6 +1527,32 @@ update_req_mgr:
 	return rc;
 }
 
+static int cam_flash_pmic_query_current(struct cam_flash_ctrl *fctrl,
+	struct cam_flash_query_curr *flash_query_info,
+	struct cam_flash_private_soc *soc_private)
+{
+	int query_curr_ma = 0, rc = 0;
+
+#if IS_REACHABLE(CONFIG_LEDS_QCOM_FLASH)
+	if (fctrl->pmic_lcdev[0] != NULL) {
+		rc = qcom_flash_led_get_max_avail_current(
+			fctrl->pmic_lcdev[0], &query_curr_ma);
+	}
+#elif IS_REACHABLE(CONFIG_LEDS_QPNP_FLASH_V2)
+	if (soc_private->is_wled_flash)
+		rc = wled_flash_led_prepare(fctrl->switch_trigger,
+			QUERY_MAX_AVAIL_CURRENT, &query_curr_ma);
+	else
+		rc = qpnp_flash_led_prepare(fctrl->switch_trigger,
+			QUERY_MAX_AVAIL_CURRENT, &query_curr_ma);
+#else
+	rc = -EOPNOTSUPP;
+#endif
+	CAM_DBG(CAM_FLASH, "query_curr_ma = %d", query_curr_ma);
+	flash_query_info->query_current_ma = query_curr_ma;
+	return rc;
+}
+
 int cam_flash_pmic_gpio_pkt_parser(
 	struct cam_flash_ctrl *fctrl, void *arg)
 {
@@ -1920,8 +1946,6 @@ int cam_flash_pmic_gpio_pkt_parser(
 			return rc;
 		}
 		case CAMERA_SENSOR_FLASH_CMD_TYPE_QUERYCURR: {
-			int query_curr_ma = 0;
-
 			if (remain_len < sizeof(struct cam_flash_query_curr)) {
 				CAM_ERR(CAM_FLASH, "Not enough buffer");
 				cam_mem_put_cpu_buf(cmd_desc->mem_handle);
@@ -1931,20 +1955,8 @@ int cam_flash_pmic_gpio_pkt_parser(
 			}
 			flash_query_info =
 				(struct cam_flash_query_curr *)cmd_buf;
-
-			if (soc_private->is_wled_flash)
-				rc = wled_flash_led_prepare(
-					fctrl->switch_trigger,
-					QUERY_MAX_AVAIL_CURRENT,
-					&query_curr_ma);
-			else
-				rc = qpnp_flash_led_prepare(
-					fctrl->switch_trigger,
-					QUERY_MAX_AVAIL_CURRENT,
-					&query_curr_ma);
-
-			CAM_DBG(CAM_FLASH, "query_curr_ma = %d",
-				query_curr_ma);
+			rc = cam_flash_pmic_query_current(fctrl,
+				flash_query_info, soc_private);
 			if (rc) {
 				CAM_ERR(CAM_FLASH,
 				"Query current failed with rc=%d", rc);
@@ -1952,7 +1964,6 @@ int cam_flash_pmic_gpio_pkt_parser(
 				cam_mem_put_cpu_buf(config.packet_handle);
 				return rc;
 			}
-			flash_query_info->query_current_ma = query_curr_ma;
 			break;
 		}
 		case CAMERA_SENSOR_FLASH_CMD_TYPE_RER: {

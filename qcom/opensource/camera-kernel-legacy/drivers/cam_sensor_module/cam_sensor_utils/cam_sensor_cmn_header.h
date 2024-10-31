@@ -22,6 +22,7 @@
 #define MAX_PER_FRAME_ARRAY 32
 #define BATCH_SIZE_MAX      16
 #define UA_PER_MA                              1000
+#define US_PER_MS                              1000
 
 #define CAM_SENSOR_NAME    "cam-sensor"
 #define CAM_ACTUATOR_NAME  "cam-actuator"
