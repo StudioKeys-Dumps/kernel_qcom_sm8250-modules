@@ -10,6 +10,7 @@
 #include <linux/leds.h>
 #include <linux/led-class-flash.h>
 
+#if IS_REACHABLE(CONFIG_LEDS_QPNP_FLASH_V2)
 static int32_t cam_get_source_node_info(
 	struct device_node *of_node,
 	struct cam_flash_ctrl *fctrl,
@@ -210,6 +211,7 @@ static int32_t cam_get_source_node_info(
 
 	return rc;
 }
+#endif
 
 #if IS_REACHABLE(CONFIG_LEDS_QCOM_FLASH)
 static int32_t cam_get_led_source_node_info(
@@ -326,14 +328,14 @@ int cam_flash_get_dt_data(struct cam_flash_ctrl *fctrl,
 		goto free_soc_private;
 	}
 
+#if IS_ENABLED(CONFIG_LEDS_QPNP_FLASH_V2)
 	rc = cam_get_source_node_info(of_node, fctrl, soc_info->soc_private);
 	if (rc) {
 		CAM_ERR(CAM_FLASH,
 			"cam_flash_get_pmic_source_info failed rc %d", rc);
 		goto free_soc_private;
 	}
-
-#if IS_ENABLED(CONFIG_LEDS_QCOM_FLASH)
+#elif IS_ENABLED(CONFIG_LEDS_QCOM_FLASH)
 	rc = cam_get_led_source_node_info(of_node, fctrl, soc_info->soc_private);
 	if (rc) {
 		CAM_ERR(CAM_FLASH,
@@ -341,8 +343,8 @@ int cam_flash_get_dt_data(struct cam_flash_ctrl *fctrl,
 		goto free_soc_private;
 	}
 #else
-	CAM_ERR(CAM_FLASH,
-		"FATAL: CONFIG_LEDS_QCOM_FLASH is not Defined");
+	CAM_ERR(CAM_FLASH, "Flash Not supported");
+	rc = -EOPNOTSUPP;
 	goto free_soc_private;
 #endif
 	return rc;
