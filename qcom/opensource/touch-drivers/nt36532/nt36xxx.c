@@ -103,7 +103,6 @@ static void release_pen_event(void);
 static void nvt_all_para_recovery(void);
 #endif
 
-extern int dsi_panel_lockdown_info_read(unsigned char *plockdowninfo);
 extern void dsi_panel_doubleclick_enable(bool on);
 
 uint32_t ENG_RST_ADDR  = 0x7FFF80;
@@ -1454,6 +1453,45 @@ static int nvt_get_panel_type(struct nvt_ts_data *ts_data)
 	return ts->panel_index;
 }
 
+/*
+ * The 4.19 Xiaomi display driver read the lockdown info of the panel for us,
+ * the display driver of 6.1 has no such interface. The bootloader names the
+ * panel it detected in msm_drm.dsi_display0, e.g.
+ * "qcom,mdss_dsi_m82_42_02_0b_dual_dphy_video", where the field following the
+ * project is the display maker of the lockdown info, so take it from there.
+ */
+int nvt_lockdown_info_read(u8 *lockdown)
+{
+	struct device_node *chosen;
+	const char *bootargs, *panel;
+	u8 maker;
+	int ret = -ENODEV;
+
+	chosen = of_find_node_by_path("/chosen");
+	if (!chosen)
+		return ret;
+
+	if (of_property_read_string(chosen, "bootargs", &bootargs))
+		goto out;
+
+	panel = strstr(bootargs, "msm_drm.dsi_display0=");
+	if (panel)
+		panel = strstr(panel, "mdss_dsi_");
+	if (panel)
+		panel = strchr(panel + strlen("mdss_dsi_"), '_');
+	if (!panel || sscanf(panel + 1, "%2hhx", &maker) != 1) {
+		NVT_ERR("no panel in the bootloader arguments");
+		goto out;
+	}
+
+	memset(lockdown, 0, NVT_LOCKDOWN_SIZE);
+	lockdown[1] = maker;
+	ret = 0;
+out:
+	of_node_put(chosen);
+	return ret;
+}
+
 bool is_lockdown_empty(u8 *lockdown)
 {
 	bool ret = true;
@@ -2616,7 +2654,7 @@ static u8 nvt_panel_vendor_read(void)
 	if (ts->lkdown_readed) {
 		value = ts->lockdown_info[0];
 	} else {
-		ret = dsi_panel_lockdown_info_read(ts->lockdown_info);
+		ret = nvt_lockdown_info_read(ts->lockdown_info);
 		if (ret <= 0) {
 			NVT_ERR("can't get lockdown info");
 			return value;
@@ -2645,7 +2683,7 @@ static u8 nvt_panel_display_read(void)
 	if (ts->lkdown_readed) {
 		value = ts->lockdown_info[1];
 	} else {
-		ret = dsi_panel_lockdown_info_read(ts->lockdown_info);
+		ret = nvt_lockdown_info_read(ts->lockdown_info);
 		if (ret <= 0) {
 			NVT_ERR("can't get lockdown info");
 			return value;
@@ -2688,7 +2726,7 @@ static void get_lockdown_info(struct work_struct *work)
 	NVT_LOG("lkdown_readed = %d", ts->lkdown_readed);
 
 	if (!ts->lkdown_readed) {
-		ret = dsi_panel_lockdown_info_read(ts->lockdown_info);
+		ret = nvt_lockdown_info_read(ts->lockdown_info);
 		if (ret < 0) {
 			NVT_ERR("can't get lockdown info");
 		} else {
