@@ -103,7 +103,15 @@ static void release_pen_event(void);
 static void nvt_all_para_recovery(void);
 #endif
 
-extern void dsi_panel_doubleclick_enable(bool on);
+
+/*
+ * The 4.19 Xiaomi display driver kept the power and reset of the TDDI panel
+ * up while the display was off when double tap to wake was enabled. The 6.1
+ * display driver has no such interface yet, so there is nobody to tell.
+ */
+static void nvt_panel_doubleclick_enable(bool on)
+{
+}
 
 uint32_t ENG_RST_ADDR  = 0x7FFF80;
 uint32_t SPI_RD_FAST_ADDR = 0;	//read from dtsi
@@ -2489,7 +2497,7 @@ static void nvt_set_gesture_mode(void)
 		NVT_LOG("Panel off, don't set dbclick gesture flag util panel on");
 		ts->db_wakeup = 0;
 	} else  if (ts->ic_state >= NVT_IC_RESUME_IN){
-		dsi_panel_doubleclick_enable(!!ts->db_wakeup);
+		nvt_panel_doubleclick_enable(!!ts->db_wakeup);
 	}
 }
 
@@ -2513,7 +2521,7 @@ static int nvt_set_cur_value(int nvt_mode, int nvt_value)
 			ts->pen_bluetooth_connect = 0;
 
 		ts->db_wakeup = ts->db_wakeup & 0xFD; /* close off screen short hand by defalut */
-		dsi_panel_doubleclick_enable(!!ts->db_wakeup);
+		nvt_panel_doubleclick_enable(!!ts->db_wakeup);
 		NVT_LOG("nvt_value is 0x%02X, pen status is %s, pen id is %d, pen_bluetooth_connect is %d, db_wakeup is 0x%02X",
 					nvt_value, (nvt_value >> 4) ? "connect":"disconnct", nvt_value & 0x0F, ts->pen_bluetooth_connect, ts->db_wakeup);
 #endif
@@ -3894,7 +3902,7 @@ static int32_t nvt_ts_resume(struct device *dev)
 
 	mutex_unlock(&ts->lock);
 
-	dsi_panel_doubleclick_enable(!!ts->db_wakeup);/*if true, dbclick work until next suspend*/
+	nvt_panel_doubleclick_enable(!!ts->db_wakeup);/*if true, dbclick work until next suspend*/
 	if (likely(ts->ic_state == NVT_IC_RESUME_IN)) {
 		ts->ic_state = NVT_IC_RESUME_OUT;
 	} else {
@@ -3904,7 +3912,7 @@ static int32_t nvt_ts_resume(struct device *dev)
 		ts->db_wakeup = ts->gesture_command_delayed;
 		ts->gesture_command_delayed = -1;
 		NVT_LOG("execute delayed command, set double click wakeup %d\n", ts->db_wakeup);
-		dsi_panel_doubleclick_enable(!!ts->db_wakeup);
+		nvt_panel_doubleclick_enable(!!ts->db_wakeup);
 	}
 
 #ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
