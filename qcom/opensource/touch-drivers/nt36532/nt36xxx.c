@@ -4085,8 +4085,18 @@ static bool nvt_off_charger_mode(void)
 {
 	bool charger_mode = false;
 	char charger_node[8] = {'\0'};
-	char *chose = (char *) strnstr(saved_command_line,
-				"androidboot.mode=", strlen(saved_command_line));
+	struct device_node *chosen;
+	const char *bootargs;
+	char *chose;
+
+	chosen = of_find_node_by_path("/chosen");
+	if (!chosen)
+		return false;
+
+	if (of_property_read_string(chosen, "bootargs", &bootargs))
+		goto out;
+
+	chose = strstr(bootargs, "androidboot.mode=");
 	if (chose) {
 		memcpy(charger_node, (chose + strlen("androidboot.mode=")),
 			sizeof(charger_node) - 1);
@@ -4095,6 +4105,8 @@ static bool nvt_off_charger_mode(void)
 			charger_mode = true;
 		}
 	}
+out:
+	of_node_put(chosen);
 	return charger_mode;
 }
 
