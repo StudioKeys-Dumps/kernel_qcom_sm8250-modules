@@ -131,6 +131,11 @@ extern const uint16_t gesture_key_array[];
 #define CHECK_PEN_DATA_CHECKSUM 0
 #define NVT_PEN_CONNECT_STRATEGY
 
+/* The pen charge state comes from the nu1665 wireless pen charger driver */
+#if defined(NVT_PEN_CONNECT_STRATEGY) && IS_ENABLED(CONFIG_FUDA_1665)
+#define NVT_PEN_CHARGE_STATE_NOTIFIER
+#endif
+
 #if BOOT_UPDATE_FIRMWARE
 #define SIZE_4KB 4096
 #define FLASH_SECTOR_SIZE SIZE_4KB

@@ -55,10 +55,10 @@ uint8_t esd_check = false;
 uint8_t esd_retry = 0;
 #endif /* #if NVT_TOUCH_ESD_PROTECT */
 
-#if defined(NVT_PEN_CONNECT_STRATEGY)
+#if defined(NVT_PEN_CHARGE_STATE_NOTIFIER)
 extern int pen_charge_state_notifier_register_client(struct notifier_block *nb);
 extern int pen_charge_state_notifier_unregister_client(struct notifier_block *nb);
-#endif /* NVT_PEN_CONNECT_STRATEGY */
+#endif /* NVT_PEN_CHARGE_STATE_NOTIFIER */
 
 #if NVT_TOUCH_EXT_PROC
 extern int32_t nvt_extra_proc_init(void);
@@ -2696,7 +2696,7 @@ static u8 nvt_panel_display_read(void)
 }
 #endif
 
-#if defined(NVT_PEN_CONNECT_STRATEGY)
+#if defined(NVT_PEN_CHARGE_STATE_NOTIFIER)
 static int nvt_pen_charge_state_notifier_callback(struct notifier_block *self, unsigned long event, void *data) {
 	//ts->pen_is_charge = !!event;
 	ts->pen_charge_connect = !!event;
@@ -3323,6 +3323,9 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 	ts->pen_charge_connect = false;
 	ts->game_mode_enable = 0;
 	mutex_init(&ts->pen_switch_lock);
+#endif
+
+#if defined(NVT_PEN_CHARGE_STATE_NOTIFIER)
 	INIT_WORK(&ts->pen_charge_state_change_work, nvt_pen_charge_state_change_work);
 	ts->pen_charge_state_notifier.notifier_call = nvt_pen_charge_state_notifier_callback;
 	ret = pen_charge_state_notifier_register_client(&ts->pen_charge_state_notifier);
@@ -3413,7 +3416,7 @@ err_register_fb_notif_failed:
 	unregister_early_suspend(&ts->early_suspend);
 err_register_early_suspend_failed:
 #endif
-#if defined(NVT_PEN_CONNECT_STRATEGY)
+#if defined(NVT_PEN_CHARGE_STATE_NOTIFIER)
 if (pen_charge_state_notifier_unregister_client(&ts->pen_charge_state_notifier))
 		NVT_ERR("Error occurred while unregistering pen charge state notifier.\n");
 err_register_pen_charge_state_failed:
@@ -3552,7 +3555,7 @@ static int32_t nvt_ts_remove(struct spi_device *client)
 	nvt_flash_proc_deinit();
 #endif
 
-#if defined(NVT_PEN_CONNECT_STRATEGY)
+#if defined(NVT_PEN_CHARGE_STATE_NOTIFIER)
 	if (pen_charge_state_notifier_unregister_client(&ts->pen_charge_state_notifier))
 		NVT_ERR("Error occurred while unregistering pen status switch state notifier.\n");
 #endif
@@ -3663,7 +3666,7 @@ static void nvt_ts_shutdown(struct spi_device *client)
 	nvt_flash_proc_deinit();
 #endif
 
-#if defined(NVT_PEN_CONNECT_STRATEGY)
+#if defined(NVT_PEN_CHARGE_STATE_NOTIFIER)
 	if (pen_charge_state_notifier_unregister_client(&ts->pen_charge_state_notifier))
 		NVT_ERR("Error occurred while unregistering pen status switch state notifier.\n");
 #endif
