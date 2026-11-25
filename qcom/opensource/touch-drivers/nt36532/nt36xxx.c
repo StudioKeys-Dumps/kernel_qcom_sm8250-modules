@@ -1432,37 +1432,24 @@ static int32_t nvt_parse_dt(struct device *dev)
 
 static int nvt_get_panel_type(struct nvt_ts_data *ts_data)
 {
+	u8 maker = ts_data->lockdown_info[1];
 	int i;
-	int j;
-	u8 *lockdown = ts_data->lockdown_info;
-	struct nvt_config_info *panel_list = ts->config_array;
 
-	for (j = 0; j < 60; j++) {
-		if (lockdown[1] == 0x42) {
-			i = 0;
+	for (i = 0; i < ts->config_array_size; i++) {
+		if (ts->config_array[i].display_maker == maker)
 			break;
-		}
-		if (lockdown[1] == 0x36) {
-			i = 1;
-			break;
-		}
-
-		mdelay(100);
 	}
-	if (i != 0 && i != 1){
-		i = 2;
-	}
-
-	ts->panel_index = i;
 
 	if (i >= ts->config_array_size) {
-		NVT_ERR("mismatch panel type, use default fw");
+		NVT_ERR("mismatch panel type 0x%02x, use default fw", maker);
 		ts->panel_index = -EINVAL;
 		return ts->panel_index;
 	}
 
+	ts->panel_index = i;
+
 	NVT_LOG("match panle type, fw is [%s], mp is [%s]",
-		panel_list[i].nvt_fw_name, panel_list[i].nvt_mp_name);
+		ts->config_array[i].nvt_fw_name, ts->config_array[i].nvt_mp_name);
 
 	return ts->panel_index;
 }
