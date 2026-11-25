@@ -3496,7 +3496,11 @@ Description:
 return:
 	Executive outcomes. 0---succeed.
 *******************************************************/
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 18, 0)
+static void nvt_ts_remove(struct spi_device *client)
+#else
 static int32_t nvt_ts_remove(struct spi_device *client)
+#endif
 {
 	NVT_LOG("Removing driver...\n");
 
@@ -3600,7 +3604,9 @@ static int32_t nvt_ts_remove(struct spi_device *client)
 		ts = NULL;
 	}
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 18, 0)
 	return 0;
+#endif
 }
 
 static void nvt_ts_shutdown(struct spi_device *client)
