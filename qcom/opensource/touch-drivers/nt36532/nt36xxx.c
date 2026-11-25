@@ -29,7 +29,7 @@
 
 #if defined(CONFIG_DRM_PANEL)
 #include <drm/drm_panel.h>
-#include <drm/drm_notifier_mi.h>
+#include <linux/soc/qcom/panel_event_notifier.h>
 #elif defined(CONFIG_DRM_MSM)
 #include <linux/msm_drm_notify.h>
 #elif defined(CONFIG_FB)
@@ -87,7 +87,8 @@ static struct workqueue_struct *nvt_lockdown_wq;
 
 #if defined(CONFIG_DRM_PANEL)
 static struct drm_panel *active_panel;
-static int nvt_drm_panel_notifier_callback(struct notifier_block *self, unsigned long event, void *data);
+static void nvt_panel_notifier_callback(enum panel_event_notifier_tag tag,
+		struct panel_event_notification *notification, void *client_data);
 #elif defined(_MSM_DRM_NOTIFY_H_)
 static int nvt_drm_notifier_callback(struct notifier_block *self, unsigned long event, void *data);
 #elif defined(CONFIG_FB)
@@ -3304,11 +3305,18 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 #endif
 
 #if defined(CONFIG_DRM_PANEL)
-	ts->drm_panel_notif.notifier_call = nvt_drm_panel_notifier_callback;
-	ret = mi_drm_register_client(&ts->drm_panel_notif);
-	if(ret) {
-		NVT_ERR("register drm_notifier failed. ret=%d\n", ret);
-		goto err_register_drm_panel_notif_failed;
+	if (active_panel) {
+		ts->notifier_cookie = panel_event_notifier_register(
+				PANEL_EVENT_NOTIFICATION_PRIMARY,
+				PANEL_EVENT_NOTIFIER_CLIENT_PRIMARY_TOUCH, active_panel,
+				nvt_panel_notifier_callback, ts);
+		if (IS_ERR_OR_NULL(ts->notifier_cookie)) {
+			NVT_ERR("register panel event notifier failed. ret=%ld\n",
+					PTR_ERR(ts->notifier_cookie));
+			ts->notifier_cookie = NULL;
+		}
+	} else {
+		NVT_LOG("no panel to follow, keeping touch powered\n");
 	}
 #elif defined(_MSM_DRM_NOTIFY_H_)
 	ts->drm_notif.notifier_call = nvt_drm_notifier_callback;
@@ -3364,7 +3372,6 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 	return 0;
 
 #if defined(CONFIG_DRM_PANEL)
-err_register_drm_panel_notif_failed:
 #elif defined(_MSM_DRM_NOTIFY_H_)
 	if (mi_drm_unregister_client(&ts->drm_notif))
 		NVT_ERR("Error occurred while unregistering drm_notifier.\n");
@@ -3490,10 +3497,8 @@ static int32_t nvt_ts_remove(struct spi_device *client)
 	NVT_LOG("Removing driver...\n");
 
 #if defined(CONFIG_DRM_PANEL)
-	if (active_panel) {
-		if (mi_drm_unregister_client(&ts->drm_panel_notif))
-			NVT_ERR("Error occurred while unregistering drm_panel_notifier.\n");
-	}
+	if (ts->notifier_cookie)
+		panel_event_notifier_unregister(ts->notifier_cookie);
 #elif defined(_MSM_DRM_NOTIFY_H_)
 	if (msm_drm_unregister_client(&ts->drm_notif))
 		NVT_ERR("Error occurred while unregistering drm_notifier.\n");
@@ -3599,10 +3604,8 @@ static void nvt_ts_shutdown(struct spi_device *client)
 	nvt_irq_enable(false);
 
 #if defined(CONFIG_DRM_PANEL)
-	if (active_panel) {
-		if (mi_drm_unregister_client(&ts->drm_panel_notif))
-			NVT_ERR("Error occurred while unregistering drm_panel_notifier.\n");
-	}
+	if (ts->notifier_cookie)
+		panel_event_notifier_unregister(ts->notifier_cookie);
 #elif defined(_MSM_DRM_NOTIFY_H_)
 	if (msm_drm_unregister_client(&ts->drm_notif))
 		NVT_ERR("Error occurred while unregistering drm_notifier.\n");
@@ -3880,35 +3883,33 @@ static int32_t nvt_ts_resume(struct device *dev)
 
 
 #if defined(CONFIG_DRM_PANEL)
-static int nvt_drm_panel_notifier_callback(struct notifier_block *self, unsigned long event, void *data)
+static void nvt_panel_notifier_callback(enum panel_event_notifier_tag tag,
+		struct panel_event_notification *notification, void *client_data)
 {
-	//struct drm_panel_notifier *evdata = data;
-	struct mi_drm_notifier *evdata = data;
-	int *blank;
-	struct nvt_ts_data *ts =
-		container_of(self, struct nvt_ts_data, drm_panel_notif);
+	struct nvt_ts_data *ts = client_data;
 
-	if (!evdata)
-		return 0;
+	if (!notification || !ts)
+		return;
 
-	if (evdata->data && ts) {
-		blank = evdata->data;
-		if (event == MI_DRM_PRE_EVENT_BLANK) {
-			if (*blank == MI_DRM_BLANK_POWERDOWN) {
-				NVT_LOG("event=%lu, *blank=%d\n", event, *blank);
-				flush_workqueue(ts->event_wq);
-				nvt_ts_suspend(&ts->client->dev);
-			}
-		} else if (event == MI_DRM_EVENT_BLANK) {
-			if (*blank == MI_DRM_BLANK_UNBLANK) {
-				NVT_LOG("event=%lu, *blank=%d\n", event, *blank);
-				flush_workqueue(ts->event_wq);
-				queue_work(ts->event_wq, &ts->resume_work);
-			}
+	switch (notification->notif_type) {
+	case DRM_PANEL_EVENT_BLANK:
+	case DRM_PANEL_EVENT_BLANK_LP:
+		if (notification->notif_data.early_trigger) {
+			NVT_LOG("blank, type=%d\n", notification->notif_type);
+			flush_workqueue(ts->event_wq);
+			nvt_ts_suspend(&ts->client->dev);
 		}
+		break;
+	case DRM_PANEL_EVENT_UNBLANK:
+		if (!notification->notif_data.early_trigger) {
+			NVT_LOG("unblank\n");
+			flush_workqueue(ts->event_wq);
+			queue_work(ts->event_wq, &ts->resume_work);
+		}
+		break;
+	default:
+		break;
 	}
-
-	return 0;
 }
 #elif defined(_MSM_DRM_NOTIFY_H_)
 static int nvt_drm_notifier_callback(struct notifier_block *self, unsigned long event, void *data)

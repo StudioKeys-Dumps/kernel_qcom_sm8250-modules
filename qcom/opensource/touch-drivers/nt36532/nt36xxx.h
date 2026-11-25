@@ -180,7 +180,7 @@ struct nvt_ts_data {
 	uint16_t addr;
 	int8_t phys[32];
 #if defined(CONFIG_DRM_PANEL)
-	struct notifier_block drm_panel_notif;
+	void *notifier_cookie;
 #elif defined(_MSM_DRM_NOTIFY_H_)
 	struct notifier_block drm_notif;
 #elif defined(CONFIG_FB)
