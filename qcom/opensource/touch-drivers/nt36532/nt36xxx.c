@@ -99,7 +99,9 @@ static void nvt_ts_late_resume(struct early_suspend *h);
 #endif
 static void release_touch_event(void);
 static void release_pen_event(void);
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
 static void nvt_all_para_recovery(void);
+#endif
 
 extern int dsi_panel_lockdown_info_read(unsigned char *plockdowninfo);
 extern void dsi_panel_doubleclick_enable(bool on);
@@ -1834,7 +1836,9 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 		} else {
 			nvt_update_firmware(ts->fw_name);
 		}
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
 		nvt_all_para_recovery();
+#endif
 		switch_pen_input_device();
 		goto XFER_ERROR;
 	}
@@ -3390,11 +3394,11 @@ if (pen_charge_state_notifier_unregister_client(&ts->pen_charge_state_notifier))
 err_register_pen_charge_state_failed:
 #endif
 	mutex_destroy(&ts->pen_switch_lock);
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
 	destroy_workqueue(ts->set_touchfeature_wq);
-#if CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
 err_create_set_touchfeature_work_queue:
-	destroy_workqueue(ts->event_wq);
 #endif
+	destroy_workqueue(ts->event_wq);
 err_alloc_work_thread_failed:
 
 #if NVT_TOUCH_MP
@@ -3527,8 +3531,10 @@ static int32_t nvt_ts_remove(struct spi_device *client)
 	destroy_workqueue(ts->event_wq);
 	ts->event_wq = NULL;
 
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
 	if (ts->set_touchfeature_wq)
 		destroy_workqueue(ts->set_touchfeature_wq);
+#endif
 
 #if NVT_TOUCH_ESD_PROTECT
 	if (nvt_esd_check_wq) {
@@ -3579,7 +3585,7 @@ static int32_t nvt_ts_remove(struct spi_device *client)
 
 	spi_set_drvdata(client, NULL);
 
-#if CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
 	if (ts->set_touchfeature_wq)
 		destroy_workqueue(ts->set_touchfeature_wq);
 #endif
@@ -3634,7 +3640,7 @@ static void nvt_ts_shutdown(struct spi_device *client)
 	destroy_workqueue(ts->event_wq);
 	ts->event_wq = NULL;
 
-#if CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
+#ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
 	if (ts->set_touchfeature_wq)
 		destroy_workqueue(ts->set_touchfeature_wq);
 #endif
