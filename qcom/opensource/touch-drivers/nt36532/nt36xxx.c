@@ -3949,7 +3949,19 @@ static void nvt_panel_notifier_callback(enum panel_event_notifier_tag tag,
 		}
 		break;
 	case DRM_PANEL_EVENT_UNBLANK:
-		if (!notification->notif_data.early_trigger) {
+		if (notification->notif_data.early_trigger) {
+			/*
+			 * Powering the panel on resets the controller and drops
+			 * its firmware. On the first unblank the touch was never
+			 * suspended, so suspend it now for the resume below to
+			 * download the firmware again.
+			 */
+			if (bTouchIsAwake) {
+				NVT_LOG("unblank of a panel that was not blanked\n");
+				flush_workqueue(ts->event_wq);
+				nvt_ts_suspend(&ts->client->dev);
+			}
+		} else {
 			NVT_LOG("unblank\n");
 			flush_workqueue(ts->event_wq);
 			queue_work(ts->event_wq, &ts->resume_work);
