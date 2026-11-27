@@ -3559,6 +3559,11 @@ static int dsi_panel_parse_dsc_params(struct dsi_display_mode *mode,
 	priv_info->dsc.config.slice_count = DIV_ROUND_UP(intf_width,
 		priv_info->dsc.config.slice_width);
 
+	rc = utils->read_u32(utils->data,
+			"qcom,mdss-dsc-first-line-bpg-offset", &data);
+	if (!rc)
+		priv_info->dsc.config.first_line_bpg_offset = data;
+
 	rc = sde_dsc_populate_dsc_config(&priv_info->dsc.config,
 			priv_info->dsc.scr_rev);
 	if (rc) {
