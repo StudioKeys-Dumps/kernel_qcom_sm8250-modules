@@ -87,8 +87,12 @@ struct dsi_dfps_capabilities {
 	u32 min_refresh_rate;
 	u32 max_refresh_rate;
 	u32 *dfps_list;
+	enum dsi_dfps_type *dfps_type_list;
+	u32 *dfps_hfp_list;
+	u32 *dfps_vfp_list;
 	u32 dfps_list_len;
 	bool dfps_support;
+	bool has_mixed_porches;
 };
 
 struct dsi_qsync_capabilities {
@@ -271,6 +275,7 @@ struct dsi_panel {
 	bool dsc_switch_supported;
 
 	struct dsi_display_mode *cur_mode;
+	u32 last_refresh_rate;
 	u32 num_timing_nodes;
 	u32 num_display_modes;
 
@@ -387,6 +392,13 @@ int dsi_panel_get_phy_props(struct dsi_panel *panel,
 			    struct dsi_panel_phy_props *phy_props);
 int dsi_panel_get_dfps_caps(struct dsi_panel *panel,
 			    struct dsi_dfps_capabilities *dfps_caps);
+
+enum dsi_dfps_type dsi_panel_get_dfps_type_for_fps(
+			    const struct dsi_dfps_capabilities *dfps_caps,
+			    u32 fps);
+
+int dsi_panel_send_fps_pen_cmds(struct dsi_panel *panel,
+				u32 fps, bool clear);
 
 int dsi_panel_pre_prepare(struct dsi_panel *panel);
 

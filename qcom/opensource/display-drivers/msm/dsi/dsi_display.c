@@ -4605,7 +4605,8 @@ static bool dsi_display_is_seamless_dfps_possible(
 		DSI_DEBUG("timing.h_front_porch differs %d %d\n",
 				cur->timing.h_front_porch,
 				tgt->timing.h_front_porch);
-		if (dfps_type != DSI_DFPS_IMMEDIATE_HFP)
+		if ((dfps_type != DSI_DFPS_IMMEDIATE_HFP) &&
+		    !display->panel->dfps_caps.has_mixed_porches)
 			return false;
 	}
 
@@ -4643,7 +4644,8 @@ static bool dsi_display_is_seamless_dfps_possible(
 		DSI_DEBUG("timing.v_front_porch differs %d %d\n",
 				cur->timing.v_front_porch,
 				tgt->timing.v_front_porch);
-		if (dfps_type != DSI_DFPS_IMMEDIATE_VFP)
+		if ((dfps_type != DSI_DFPS_IMMEDIATE_VFP) &&
+		    !display->panel->dfps_caps.has_mixed_porches)
 			return false;
 	}
 
@@ -5202,6 +5204,7 @@ static int dsi_display_dfps_update(struct dsi_display *display,
 	}
 
 	panel_mode = display->panel->cur_mode;
+	display->panel->last_refresh_rate = panel_mode->timing.refresh_rate;
 	memcpy(panel_mode, dsi_mode, sizeof(*panel_mode));
 	/*
 	 * dsi_mode_flags flags are used to communicate with other drm driver
@@ -5279,6 +5282,19 @@ static int dsi_display_dfps_calc_front_porch(
  *                      display->panel->cur_mode.
  * Return: error code.
  */
+static int dsi_display_find_dfps_idx(const struct dsi_dfps_capabilities *dfps_caps,
+				     u32 fps)
+{
+	u32 i;
+
+	for (i = 0; i < dfps_caps->dfps_list_len; i++) {
+		if (dfps_caps->dfps_list[i] == fps)
+			return i;
+	}
+
+	return -ENOENT;
+}
+
 static int dsi_display_get_dfps_timing(struct dsi_display *display,
 			struct dsi_display_mode *adj_mode,
 				u32 curr_refresh_rate)
@@ -5287,10 +5303,12 @@ static int dsi_display_get_dfps_timing(struct dsi_display *display,
 	struct dsi_display_mode per_ctrl_mode;
 	struct dsi_mode_info *timing;
 	struct dsi_ctrl *m_ctrl;
+	enum dsi_dfps_type dfps_type;
+	bool vfp_overridden = false, hfp_overridden = false;
+	int idx, rc = 0;
+	u32 i;
 
-	int rc = 0;
-
-	if (!display || !adj_mode) {
+	if (!display || !adj_mode || !display->panel) {
 		DSI_ERR("Invalid params\n");
 		return -EINVAL;
 	}
@@ -5311,6 +5329,20 @@ static int dsi_display_get_dfps_timing(struct dsi_display *display,
 			DSI_ERR("seamless dynamic fps not supported for mode\n");
 			return -EINVAL;
 		}
+		if (dfps_caps.has_mixed_porches && display->modes) {
+			for (i = 0; i < display->panel->num_display_modes; i++) {
+				struct dsi_display_mode *m = &display->modes[i];
+
+				if (m->timing.h_active == adj_mode->timing.h_active &&
+				    m->timing.v_active == adj_mode->timing.v_active &&
+				    m->timing.refresh_rate == adj_mode->timing.refresh_rate &&
+				    m->timing.dsc_enabled == adj_mode->timing.dsc_enabled) {
+					adj_mode->timing.h_front_porch = m->timing.h_front_porch;
+					adj_mode->timing.v_front_porch = m->timing.v_front_porch;
+					return 0;
+				}
+			}
+		}
 		if (display->panel->cur_mode) {
 			curr_refresh_rate =
 				display->panel->cur_mode->timing.refresh_rate;
@@ -5321,9 +5353,29 @@ static int dsi_display_get_dfps_timing(struct dsi_display *display,
 	}
 	/* TODO: Remove this direct reference to the dsi_ctrl */
 	timing = &per_ctrl_mode.timing;
+	dfps_type = dsi_panel_get_dfps_type_for_fps(&dfps_caps,
+			timing->refresh_rate);
+	idx = dsi_display_find_dfps_idx(&dfps_caps, timing->refresh_rate);
+	if (idx >= 0) {
+		if (dfps_caps.dfps_vfp_list && dfps_caps.dfps_vfp_list[idx]) {
+			adj_mode->timing.v_front_porch =
+				dfps_caps.dfps_vfp_list[idx];
+			vfp_overridden = true;
+		}
+		if (dfps_caps.dfps_hfp_list && dfps_caps.dfps_hfp_list[idx]) {
+			adj_mode->timing.h_front_porch =
+				dfps_caps.dfps_hfp_list[idx] * display->ctrl_count;
+			hfp_overridden = true;
+		}
+	}
 
-	switch (dfps_caps.type) {
+	if (vfp_overridden && hfp_overridden)
+		return 0;
+
+	switch (dfps_type) {
 	case DSI_DFPS_IMMEDIATE_VFP:
+		if (vfp_overridden)
+			break;
 		rc = dsi_display_dfps_calc_front_porch(
 				curr_refresh_rate,
 				timing->refresh_rate,
@@ -5337,6 +5389,8 @@ static int dsi_display_get_dfps_timing(struct dsi_display *display,
 		break;
 
 	case DSI_DFPS_IMMEDIATE_HFP:
+		if (hfp_overridden)
+			break;
 		rc = dsi_display_dfps_calc_front_porch(
 				curr_refresh_rate,
 				timing->refresh_rate,
@@ -5352,7 +5406,7 @@ static int dsi_display_get_dfps_timing(struct dsi_display *display,
 		break;
 
 	default:
-		DSI_ERR("Unsupported DFPS mode %d\n", dfps_caps.type);
+		DSI_ERR("Unsupported DFPS mode %d\n", dfps_type);
 		rc = -ENOTSUPP;
 	}
 

@@ -1401,12 +1401,47 @@ int dsi_conn_pre_kickoff(struct drm_connector *connector,
 		void *display,
 		struct msm_display_kickoff_params *params)
 {
+	struct drm_encoder *encoder;
+	struct drm_bridge *bridge;
+	struct dsi_bridge *c_bridge;
+	struct dsi_display *disp = display;
+	struct dsi_display_mode_priv_info *priv_info;
+	int rc;
+
 	if (!connector || !display || !params) {
 		DSI_ERR("Invalid params\n");
 		return -EINVAL;
 	}
 
-	return dsi_display_pre_kickoff(connector, display, params);
+	rc = dsi_display_pre_kickoff(connector, display, params);
+	if (rc)
+		return rc;
+
+	if (!connector->state || !connector->state->best_encoder ||
+	    !disp->panel || !disp->panel->cur_mode ||
+	    !disp->panel->cur_mode->priv_info)
+		return 0;
+
+	priv_info = disp->panel->cur_mode->priv_info;
+	if (!priv_info->cmd_sets[DSI_CMD_SET_DISP_PEN_CLEAR].count)
+		return 0;
+
+	encoder = connector->state->best_encoder;
+	bridge = drm_bridge_chain_get_first_bridge(encoder);
+	if (!bridge)
+		return 0;
+
+	c_bridge = to_dsi_bridge(bridge);
+	if ((c_bridge->dsi_mode.dsi_mode_flags & DSI_MODE_FLAG_VRR) &&
+	    disp->panel->last_refresh_rate == 60 &&
+	    c_bridge->dsi_mode.timing.refresh_rate != 120) {
+		sde_encoder_wait_for_event(encoder, MSM_ENC_ACTIVE_REGION);
+		dsi_panel_send_fps_pen_cmds(disp->panel, 0, true);
+		sde_encoder_wait_for_event(encoder, MSM_ENC_VBLANK);
+		sde_encoder_wait_for_event(encoder, MSM_ENC_ACTIVE_REGION);
+	}
+
+	return 0;
 }
 
 bool dsi_conn_check_cmd_defined(void *display, enum dsi_cmd_set_type type)
@@ -1537,6 +1572,9 @@ int dsi_conn_post_kickoff(struct drm_connector *connector,
 				return -EINVAL;
 			}
 		}
+
+		dsi_panel_send_fps_pen_cmds(display->panel,
+				adj_mode.timing.refresh_rate, false);
 
 		c_bridge->dsi_mode.dsi_mode_flags &= ~DSI_MODE_FLAG_VRR;
 		c_bridge->dsi_mode.dsi_mode_flags &= ~DSI_MODE_FLAG_DMS_VID;

@@ -2103,9 +2103,78 @@ static int dsi_panel_parse_dyn_clk_caps(struct dsi_panel *panel)
 	return 0;
 }
 
+static int dsi_panel_parse_dfps_type(const char *type,
+				     enum dsi_dfps_type *dfps_type)
+{
+	if (!type || !dfps_type)
+		return -EINVAL;
+
+	if (!strcmp(type, "dfps_suspend_resume_mode"))
+		*dfps_type = DSI_DFPS_SUSPEND_RESUME;
+	else if (!strcmp(type, "dfps_immediate_clk_mode"))
+		*dfps_type = DSI_DFPS_IMMEDIATE_CLK;
+	else if (!strcmp(type, "dfps_immediate_porch_mode_hfp"))
+		*dfps_type = DSI_DFPS_IMMEDIATE_HFP;
+	else if (!strcmp(type, "dfps_immediate_porch_mode_vfp"))
+		*dfps_type = DSI_DFPS_IMMEDIATE_VFP;
+	else
+		return -EINVAL;
+
+	return 0;
+}
+
+static void dsi_panel_free_dfps_caps(struct dsi_dfps_capabilities *dfps_caps)
+{
+	kfree(dfps_caps->dfps_list);
+	dfps_caps->dfps_list = NULL;
+	kfree(dfps_caps->dfps_type_list);
+	dfps_caps->dfps_type_list = NULL;
+	kfree(dfps_caps->dfps_hfp_list);
+	dfps_caps->dfps_hfp_list = NULL;
+	kfree(dfps_caps->dfps_vfp_list);
+	dfps_caps->dfps_vfp_list = NULL;
+	dfps_caps->dfps_list_len = 0;
+	dfps_caps->dfps_support = false;
+	dfps_caps->has_mixed_porches = false;
+}
+
+static int dsi_panel_parse_dfps_porch_list(struct dsi_parser_utils *utils,
+					   const char *name,
+					   const char *prop,
+					   u32 len,
+					   u32 **out)
+{
+	int count, rc;
+	u32 *list;
+
+	count = utils->count_u32_elems(utils->data, prop);
+	if (count <= 0)
+		return 0;
+
+	if (count != len) {
+		DSI_ERR("[%s] %s size %d != dfps list %d\n",
+			name, prop, count, len);
+		return -EINVAL;
+	}
+
+	list = kcalloc(len, sizeof(*list), GFP_KERNEL);
+	if (!list)
+		return -ENOMEM;
+
+	rc = utils->read_u32_array(utils->data, prop, list, len);
+	if (rc) {
+		DSI_ERR("[%s] %s parse failed\n", name, prop);
+		kfree(list);
+		return -EINVAL;
+	}
+
+	*out = list;
+	return 0;
+}
+
 static int dsi_panel_parse_dfps_caps(struct dsi_panel *panel)
 {
-	int rc = 0;
+	int rc = 0, str_count;
 	bool supported = false;
 	struct dsi_dfps_capabilities *dfps_caps = &panel->dfps_caps;
 	struct dsi_parser_utils *utils = &panel->utils;
@@ -2128,15 +2197,7 @@ static int dsi_panel_parse_dfps_caps(struct dsi_panel *panel)
 		DSI_ERR("[%s] dfps type not defined\n", name);
 		rc = -EINVAL;
 		goto error;
-	} else if (!strcmp(type, "dfps_suspend_resume_mode")) {
-		dfps_caps->type = DSI_DFPS_SUSPEND_RESUME;
-	} else if (!strcmp(type, "dfps_immediate_clk_mode")) {
-		dfps_caps->type = DSI_DFPS_IMMEDIATE_CLK;
-	} else if (!strcmp(type, "dfps_immediate_porch_mode_hfp")) {
-		dfps_caps->type = DSI_DFPS_IMMEDIATE_HFP;
-	} else if (!strcmp(type, "dfps_immediate_porch_mode_vfp")) {
-		dfps_caps->type = DSI_DFPS_IMMEDIATE_VFP;
-	} else {
+	} else if (dsi_panel_parse_dfps_type(type, &dfps_caps->type)) {
 		DSI_ERR("[%s] dfps type is not recognized\n", name);
 		rc = -EINVAL;
 		goto error;
@@ -2166,6 +2227,54 @@ static int dsi_panel_parse_dfps_caps(struct dsi_panel *panel)
 		rc = -EINVAL;
 		goto error;
 	}
+
+	str_count = utils->count_strings(utils->data, "qcom,dsi-dfps-type-list");
+	if (str_count > 0) {
+		if (str_count != dfps_caps->dfps_list_len) {
+			DSI_ERR("[%s] dfps type list size %d != dfps list %d\n",
+				name, str_count, dfps_caps->dfps_list_len);
+			rc = -EINVAL;
+			goto error;
+		}
+		dfps_caps->dfps_type_list = kcalloc(dfps_caps->dfps_list_len,
+				sizeof(*dfps_caps->dfps_type_list), GFP_KERNEL);
+		if (!dfps_caps->dfps_type_list) {
+			rc = -ENOMEM;
+			goto error;
+		}
+		for (i = 0; i < dfps_caps->dfps_list_len; i++) {
+			const char *mode_type = NULL;
+
+			rc = utils->read_string_index(utils->data,
+					"qcom,dsi-dfps-type-list", i,
+					&mode_type);
+			if (rc || dsi_panel_parse_dfps_type(mode_type,
+					&dfps_caps->dfps_type_list[i])) {
+				DSI_ERR("[%s] dfps type list invalid at %u\n",
+					name, i);
+				rc = -EINVAL;
+				goto error;
+			}
+			if (dfps_caps->dfps_type_list[i] != dfps_caps->type)
+				dfps_caps->has_mixed_porches = true;
+		}
+	}
+
+	rc = dsi_panel_parse_dfps_porch_list(utils, name,
+			"qcom,dsi-dfps-hfp-list", dfps_caps->dfps_list_len,
+			&dfps_caps->dfps_hfp_list);
+	if (rc)
+		goto error;
+
+	rc = dsi_panel_parse_dfps_porch_list(utils, name,
+			"qcom,dsi-dfps-vfp-list", dfps_caps->dfps_list_len,
+			&dfps_caps->dfps_vfp_list);
+	if (rc)
+		goto error;
+
+	if (dfps_caps->dfps_hfp_list && dfps_caps->dfps_vfp_list)
+		dfps_caps->has_mixed_porches = true;
+
 	dfps_caps->dfps_support = true;
 
 	/* calculate max and min fps */
@@ -2179,7 +2288,9 @@ static int dsi_panel_parse_dfps_caps(struct dsi_panel *panel)
 			dfps_caps->max_refresh_rate = dfps_caps->dfps_list[i];
 	}
 
+	return 0;
 error:
+	dsi_panel_free_dfps_caps(dfps_caps);
 	return rc;
 }
 
@@ -2475,7 +2586,15 @@ const char *cmd_set_prop_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-fps-switch-command",
 	"qcom,mdss-dsi-em-pulse-switch-command",
 	"Privacy layer not parsed from DTSI, generated dynamically",
-	"Brightness not parsed from DTSI, generated dynamically"
+	"Brightness not parsed from DTSI, generated dynamically",
+	"qcom,mdss-dsi-dispparam-pen-144hz-command",
+	"qcom,mdss-dsi-dispparam-pen-120hz-command",
+	"qcom,mdss-dsi-dispparam-pen-90hz-command",
+	"qcom,mdss-dsi-dispparam-pen-60hz-command",
+	"qcom,mdss-dsi-dispparam-pen-50hz-command",
+	"qcom,mdss-dsi-dispparam-pen-48hz-command",
+	"qcom,mdss-dsi-dispparam-pen-30hz-command",
+	"mi,mdss-dsi-dispparam-pen-clear-command",
 };
 
 const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
@@ -2523,6 +2642,14 @@ const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-em-pulse-switch-command-state",
 	"Privacy layer not parsed from DTSI, generated dynamically",
 	"Brightness not parsed from DTSI, generated dynamically",
+	"qcom,mdss-dsi-dispparam-pen-144hz-command-state",
+	"qcom,mdss-dsi-dispparam-pen-120hz-command-state",
+	"qcom,mdss-dsi-dispparam-pen-90hz-command-state",
+	"qcom,mdss-dsi-dispparam-pen-60hz-command-state",
+	"qcom,mdss-dsi-dispparam-pen-50hz-command-state",
+	"qcom,mdss-dsi-dispparam-pen-48hz-command-state",
+	"qcom,mdss-dsi-dispparam-pen-30hz-command-state",
+	"mi,mdss-dsi-dispparam-pen-clear-command-state",
 };
 
 int dsi_panel_get_cmd_pkt_count(const char *data, u32 length, u32 *cnt)
@@ -4652,6 +4779,7 @@ void dsi_panel_put(struct dsi_panel *panel)
 	/* free resources allocated for ESD check */
 	dsi_panel_esd_config_deinit(&panel->esd_config);
 
+	dsi_panel_free_dfps_caps(&panel->dfps_caps);
 	kfree(panel->avr_caps.avr_step_fps_list);
 	kfree(panel);
 }
@@ -6165,6 +6293,86 @@ int dsi_panel_post_switch(struct dsi_panel *panel)
 	return rc;
 }
 
+enum dsi_dfps_type dsi_panel_get_dfps_type_for_fps(
+			    const struct dsi_dfps_capabilities *dfps_caps,
+			    u32 fps)
+{
+	u32 i;
+
+	if (!dfps_caps)
+		return DSI_DFPS_NONE;
+
+	if (!dfps_caps->dfps_type_list)
+		return dfps_caps->type;
+
+	for (i = 0; i < dfps_caps->dfps_list_len; i++) {
+		if (dfps_caps->dfps_list[i] == fps)
+			return dfps_caps->dfps_type_list[i];
+	}
+
+	return dfps_caps->type;
+}
+
+static enum dsi_cmd_set_type dsi_panel_get_fps_pen_cmd_type(u32 fps)
+{
+	switch (fps) {
+	case 144:
+		return DSI_CMD_SET_DISP_PEN_144HZ;
+	case 120:
+		return DSI_CMD_SET_DISP_PEN_120HZ;
+	case 90:
+		return DSI_CMD_SET_DISP_PEN_90HZ;
+	case 60:
+		return DSI_CMD_SET_DISP_PEN_60HZ;
+	case 50:
+		return DSI_CMD_SET_DISP_PEN_50HZ;
+	case 48:
+		return DSI_CMD_SET_DISP_PEN_48HZ;
+	case 30:
+		return DSI_CMD_SET_DISP_PEN_30HZ;
+	default:
+		return DSI_CMD_SET_MAX;
+	}
+}
+
+static int dsi_panel_send_fps_pen_cmds_locked(struct dsi_panel *panel,
+					      u32 fps, bool clear)
+{
+	enum dsi_cmd_set_type type;
+	struct dsi_display_mode_priv_info *priv_info;
+	int rc;
+
+	if (!panel || !panel->cur_mode || !panel->cur_mode->priv_info)
+		return -EINVAL;
+
+	priv_info = panel->cur_mode->priv_info;
+	type = clear ? DSI_CMD_SET_DISP_PEN_CLEAR :
+		dsi_panel_get_fps_pen_cmd_type(fps);
+	if (type >= DSI_CMD_SET_MAX || !priv_info->cmd_sets[type].count)
+		return 0;
+
+	rc = dsi_panel_tx_cmd_set(panel, type);
+	if (rc)
+		DSI_ERR("[%s] failed to send cmd %d, rc=%d\n",
+			panel->name, type, rc);
+
+	return rc;
+}
+
+int dsi_panel_send_fps_pen_cmds(struct dsi_panel *panel, u32 fps, bool clear)
+{
+	int rc;
+
+	if (!panel)
+		return -EINVAL;
+
+	mutex_lock(&panel->panel_lock);
+	rc = dsi_panel_send_fps_pen_cmds_locked(panel, fps, clear);
+	mutex_unlock(&panel->panel_lock);
+
+	return rc;
+}
+
 int dsi_panel_enable(struct dsi_panel *panel)
 {
 	int rc = 0;
@@ -6197,6 +6405,12 @@ int dsi_panel_enable(struct dsi_panel *panel)
 			       panel->name, rc);
 			goto error;
 		}
+	}
+
+	if (panel->cur_mode) {
+		panel->last_refresh_rate = panel->cur_mode->timing.refresh_rate;
+		dsi_panel_send_fps_pen_cmds_locked(panel,
+				panel->cur_mode->timing.refresh_rate, false);
 	}
 	panel->panel_initialized = true;
 
