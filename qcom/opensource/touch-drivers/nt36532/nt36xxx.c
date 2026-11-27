@@ -3846,9 +3846,13 @@ static int32_t nvt_ts_resume(struct device *dev)
 		return 0;
 	}
 
+#if BOOT_UPDATE_FIRMWARE
+	/* Flush or cancel boot firmware work before matching fw_name on early resume. */
+	cancel_delayed_work_sync(&ts->nvt_fwu_work);
+#endif
+
 	if (ts->fw_name == NULL) {
-		NVT_ERR("fw has not been loaded and cannot be resume!\n");
-		return 0;
+		nvt_match_fw();
 	}
 
 	if (ts->dev_pm_suspend)
