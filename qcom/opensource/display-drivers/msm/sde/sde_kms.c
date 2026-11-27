@@ -1083,6 +1083,7 @@ static void _sde_kms_drm_check_dpms(struct drm_atomic_state *old_state,
 	struct drm_connector_state *old_conn_state;
 	struct drm_crtc_state *old_crtc_state;
 	struct drm_crtc *crtc;
+	struct drm_encoder *drm_enc;
 	struct sde_connector *c_conn;
 	struct sde_encoder_virt *sde_enc;
 	int i, old_mode, new_mode, old_fps, new_fps;
@@ -1133,8 +1134,19 @@ static void _sde_kms_drm_check_dpms(struct drm_atomic_state *old_state,
 			if (!c_conn->panel)
 				continue;
 
-			panel_type = sde_encoder_is_primary_display(
-				connector->encoder) ?
+			/*
+			 * On the initial modeset pre-commit, connector->encoder
+			 * is still NULL until commit_modeset_enables runs; fall
+			 * back to best_encoder / c_conn->encoder so the early
+			 * primary panel notification is not misrouted.
+			 */
+			drm_enc = connector->encoder ? connector->encoder :
+				(connector->state->best_encoder ?
+					connector->state->best_encoder :
+					(old_conn_state->best_encoder ?
+						old_conn_state->best_encoder :
+						c_conn->encoder));
+			panel_type = sde_encoder_is_primary_display(drm_enc) ?
 				PANEL_EVENT_NOTIFICATION_PRIMARY :
 				PANEL_EVENT_NOTIFICATION_SECONDARY;
 
