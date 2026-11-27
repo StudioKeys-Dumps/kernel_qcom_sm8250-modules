@@ -278,14 +278,17 @@ int sde_dsc_populate_dsc_config(struct drm_dsc_config *dsc, int scr_ver) {
 
 	dsc->rc_model_size = 8192;
 
-	if ((dsc->dsc_version_major == 0x1) &&
-			(dsc->dsc_version_minor == 0x1)) {
-		if (scr_ver == 0x1)
-			dsc->first_line_bpg_offset = 15;
-		else
-			dsc->first_line_bpg_offset = 12;
-	} else if (dsc->dsc_version_minor == 0x2) {
-		dsc->first_line_bpg_offset = _get_dsc_v1_2_bpg_offset(dsc);
+	if (!dsc->first_line_bpg_offset) {
+		if ((dsc->dsc_version_major == 0x1) &&
+				(dsc->dsc_version_minor == 0x1)) {
+			if (scr_ver == 0x1)
+				dsc->first_line_bpg_offset = 15;
+			else
+				dsc->first_line_bpg_offset = 12;
+		} else if (dsc->dsc_version_minor == 0x2) {
+			dsc->first_line_bpg_offset =
+				_get_dsc_v1_2_bpg_offset(dsc);
+		}
 	}
 
 	dsc->rc_edge_factor = 6;

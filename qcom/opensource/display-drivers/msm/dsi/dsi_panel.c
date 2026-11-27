@@ -61,6 +61,7 @@ static int isl97900_led_event(struct device_node *node, enum isl_function event,
 #define MIN_PREFILL_LINES      40
 #define RSCC_MODE_THRESHOLD_TIME_US 40
 #define DCS_COMMAND_THRESHOLD_TIME_US 40
+#define DSC_FIRST_LINE_BPG_OFFSET_MAX 31
 
 static void dsi_dce_prepare_pps_header(char *buf, u32 pps_delay_ms)
 {
@@ -3558,6 +3559,17 @@ static int dsi_panel_parse_dsc_params(struct dsi_display_mode *mode,
 
 	priv_info->dsc.config.slice_count = DIV_ROUND_UP(intf_width,
 		priv_info->dsc.config.slice_width);
+
+	rc = utils->read_u32(utils->data,
+			"qcom,mdss-dsc-first-line-bpg-offset", &data);
+	if (!rc) {
+		if (!data || data > DSC_FIRST_LINE_BPG_OFFSET_MAX) {
+			DSI_ERR("invalid dsc first-line-bpg-offset:%d\n", data);
+			rc = -EINVAL;
+			goto error;
+		}
+		priv_info->dsc.config.first_line_bpg_offset = data;
+	}
 
 	rc = sde_dsc_populate_dsc_config(&priv_info->dsc.config,
 			priv_info->dsc.scr_rev);
