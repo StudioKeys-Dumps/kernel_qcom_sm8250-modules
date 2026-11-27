@@ -5371,11 +5371,19 @@ int dsi_panel_update_pps(struct dsi_panel *panel)
 
 	set = &priv_info->cmd_sets[DSI_CMD_SET_PPS];
 
-	if (priv_info->dsc_enabled)
-		dsi_dsc_create_pps_buf_cmd(&priv_info->dsc,
+	if (priv_info->dsc_enabled) {
+		struct msm_display_dsc_info dsc = priv_info->dsc;
+		u32 panel_cnt = 0;
+
+		if (!panel->utils.read_u32(panel->utils.data,
+				"qcom,mdss-dsi-panel-count", &panel_cnt) &&
+				panel_cnt == 2)
+			dsc.config.pic_width >>= 1;
+
+		dsi_dsc_create_pps_buf_cmd(&dsc,
 				panel->dce_pps_cmd, 0,
 				DSI_CMD_PPS_SIZE - DSI_CMD_PPS_HDR_SIZE);
-	else if (priv_info->vdc_enabled)
+	} else if (priv_info->vdc_enabled)
 		dsi_vdc_create_pps_buf_cmd(&priv_info->vdc,
 				panel->dce_pps_cmd, 0,
 				DSI_CMD_PPS_SIZE - DSI_CMD_PPS_HDR_SIZE);
