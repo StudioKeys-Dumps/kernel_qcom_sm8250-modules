@@ -1083,6 +1083,7 @@ static void _sde_kms_drm_check_dpms(struct drm_atomic_state *old_state,
 	struct drm_connector_state *old_conn_state;
 	struct drm_crtc_state *old_crtc_state;
 	struct drm_crtc *crtc;
+	struct drm_encoder *drm_enc;
 	struct sde_connector *c_conn;
 	struct sde_encoder_virt *sde_enc;
 	int i, old_mode, new_mode, old_fps, new_fps;
@@ -1118,7 +1119,8 @@ static void _sde_kms_drm_check_dpms(struct drm_atomic_state *old_state,
 			pr_debug("change detected for connector:%s (power mode %d->%d, fps %d->%d)\n",
 				c_conn->name, old_mode, new_mode, old_fps, new_fps);
 
-			sde_enc = to_sde_encoder_virt(connector->encoder);
+			drm_enc = connector->encoder ?: c_conn->encoder;
+			sde_enc = to_sde_encoder_virt(drm_enc);
 			if (sde_enc && sde_enc->disp_info.event_notification_disabled)
 				continue;
 
@@ -1133,8 +1135,7 @@ static void _sde_kms_drm_check_dpms(struct drm_atomic_state *old_state,
 			if (!c_conn->panel)
 				continue;
 
-			panel_type = sde_encoder_is_primary_display(
-				connector->encoder) ?
+			panel_type = sde_encoder_is_primary_display(drm_enc) ?
 				PANEL_EVENT_NOTIFICATION_PRIMARY :
 				PANEL_EVENT_NOTIFICATION_SECONDARY;
 
