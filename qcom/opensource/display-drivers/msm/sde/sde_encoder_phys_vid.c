@@ -31,7 +31,7 @@
 
 /* Poll time to do recovery during active region */
 #define POLL_TIME_USEC_FOR_LN_CNT 500
-#define MAX_POLL_CNT 50
+#define MAX_POLL_CNT 60
 #define ESYNC_EMSYNC_TO_PANEL_VSYNC_NS 100
 
 static bool sde_encoder_phys_vid_is_master(
@@ -3113,7 +3113,7 @@ static int sde_encoder_phys_vid_wait_for_active(
 
 	min_ln_cnt = (mode.vtotal - mode.vsync_start) +
 		(mode.vsync_end - mode.vsync_start);
-	active_lns_cnt = mode.vdisplay;
+	active_lns_cnt = mode.vdisplay - (mode.vdisplay >> 3);
 
 	while (retry) {
 		ln_cnt = phys_enc->hw_intf->ops.get_line_count[disp_op](

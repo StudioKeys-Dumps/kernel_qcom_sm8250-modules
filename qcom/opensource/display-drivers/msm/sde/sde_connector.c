@@ -1635,6 +1635,18 @@ end:
 	return rc;
 }
 
+void sde_connector_post_flush(struct drm_connector *connector)
+{
+	struct sde_connector *c_conn;
+
+	if (!connector)
+		return;
+
+	c_conn = to_sde_connector(connector);
+	if (c_conn->ops.post_flush)
+		c_conn->ops.post_flush(connector, c_conn->display);
+}
+
 int sde_connector_prepare_commit(struct drm_connector *connector)
 {
 	struct sde_connector *c_conn;

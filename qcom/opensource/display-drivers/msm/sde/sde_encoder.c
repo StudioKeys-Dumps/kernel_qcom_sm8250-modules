@@ -7482,6 +7482,9 @@ void sde_encoder_kickoff(struct drm_encoder *drm_enc, bool config_changed)
 			phys->ops.handle_post_kickoff(phys);
 	}
 
+	if (sde_enc->cur_master && sde_enc->cur_master->connector)
+		sde_connector_post_flush(sde_enc->cur_master->connector);
+
 	if (sde_enc->autorefresh_solver_disable &&
 			!_sde_encoder_is_autorefresh_enabled(sde_enc))
 		_sde_encoder_update_rsc_client(drm_enc, true);

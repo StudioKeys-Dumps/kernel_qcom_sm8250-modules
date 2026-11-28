@@ -298,6 +298,8 @@ struct sde_connector_ops {
 			void *display,
 			struct msm_display_kickoff_params *params);
 
+	void (*post_flush)(struct drm_connector *connector, void *display);
+
 	/**
 	 * clk_ctrl - perform clk enable/disable on the connector
 	 * @handle: Pointer to clk handle
@@ -1419,6 +1421,8 @@ int sde_connector_register_custom_event(struct sde_kms *kms,
  * Returns: Zero on success
  */
 int sde_connector_pre_kickoff(struct drm_connector *connector);
+
+void sde_connector_post_flush(struct drm_connector *connector);
 
 /**
  * sde_connector_prepare_commit - trigger commit time feature programming

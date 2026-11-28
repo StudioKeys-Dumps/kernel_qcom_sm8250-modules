@@ -120,6 +120,8 @@ int dsi_conn_pre_kickoff(struct drm_connector *connector,
 		void *display,
 		struct msm_display_kickoff_params *params);
 
+void dsi_conn_post_flush(struct drm_connector *connector, void *display);
+
 /**
  * dsi_display_post_kickoff - program post kickoff-time features
  * @connector: Pointer to drm connector structure
