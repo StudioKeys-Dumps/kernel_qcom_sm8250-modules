@@ -121,6 +121,13 @@ int dsi_conn_pre_kickoff(struct drm_connector *connector,
 		struct msm_display_kickoff_params *params);
 
 /**
+ * dsi_conn_post_flush - program post-flush features right after CTL flush
+ * @connector: Pointer to drm connector structure
+ * @display: Pointer to private display structure
+ */
+void dsi_conn_post_flush(struct drm_connector *connector, void *display);
+
+/**
  * dsi_display_post_kickoff - program post kickoff-time features
  * @connector: Pointer to drm connector structure
  * @params: Parameters for post kickoff programming

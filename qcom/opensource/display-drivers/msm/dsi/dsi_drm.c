@@ -1423,7 +1423,8 @@ int dsi_conn_pre_kickoff(struct drm_connector *connector,
 		return 0;
 
 	priv_info = disp->panel->cur_mode->priv_info;
-	if (!priv_info->cmd_sets[DSI_CMD_SET_DISP_PEN_CLEAR].count)
+	if (!priv_info->cmd_sets[DSI_CMD_SET_DISP_PEN_120HZ].count &&
+	    !priv_info->cmd_sets[DSI_CMD_SET_DISP_PEN_CLEAR].count)
 		return 0;
 
 	encoder = connector->state->best_encoder;
@@ -1432,13 +1433,15 @@ int dsi_conn_pre_kickoff(struct drm_connector *connector,
 		return 0;
 
 	c_bridge = to_dsi_bridge(bridge);
-	if ((c_bridge->dsi_mode.dsi_mode_flags & DSI_MODE_FLAG_VRR) &&
-	    disp->panel->last_refresh_rate == 60 &&
-	    c_bridge->dsi_mode.timing.refresh_rate != 120) {
+	if (c_bridge->dsi_mode.dsi_mode_flags & DSI_MODE_FLAG_VRR) {
 		sde_encoder_wait_for_event(encoder, MSM_ENC_ACTIVE_REGION);
-		dsi_panel_send_fps_pen_cmds(disp->panel, 0, true);
-		sde_encoder_wait_for_event(encoder, MSM_ENC_VBLANK);
-		sde_encoder_wait_for_event(encoder, MSM_ENC_ACTIVE_REGION);
+		if (disp->panel->last_refresh_rate == 60 &&
+		    c_bridge->dsi_mode.timing.refresh_rate != 120 &&
+		    priv_info->cmd_sets[DSI_CMD_SET_DISP_PEN_CLEAR].count) {
+			dsi_panel_send_fps_pen_cmds(disp->panel, 0, true);
+			sde_encoder_wait_for_event(encoder, MSM_ENC_VBLANK);
+			sde_encoder_wait_for_event(encoder, MSM_ENC_ACTIVE_REGION);
+		}
 	}
 
 	return 0;
@@ -1462,6 +1465,28 @@ bool dsi_conn_check_cmd_defined(void *display, enum dsi_cmd_set_type type)
 	count = mode->priv_info->cmd_sets[type].count;
 
 	return count ? true : false;
+}
+
+void dsi_conn_post_flush(struct drm_connector *connector, void *display)
+{
+	struct drm_encoder *encoder;
+	struct drm_bridge *bridge;
+	struct dsi_bridge *c_bridge;
+	struct dsi_display *disp = display;
+
+	if (!connector || !connector->state || !connector->state->best_encoder ||
+	    !disp || !disp->panel)
+		return;
+
+	encoder = connector->state->best_encoder;
+	bridge = drm_bridge_chain_get_first_bridge(encoder);
+	if (!bridge)
+		return;
+
+	c_bridge = to_dsi_bridge(bridge);
+	if (c_bridge->dsi_mode.dsi_mode_flags & DSI_MODE_FLAG_VRR)
+		dsi_panel_send_fps_pen_cmds(disp->panel,
+				c_bridge->dsi_mode.timing.refresh_rate, false);
 }
 
 int dsi_conn_prepare_commit(void *display,
@@ -1573,9 +1598,6 @@ int dsi_conn_post_kickoff(struct drm_connector *connector,
 				return -EINVAL;
 			}
 		}
-
-		dsi_panel_send_fps_pen_cmds(display->panel,
-				adj_mode.timing.refresh_rate, false);
 
 		c_bridge->dsi_mode.dsi_mode_flags &= ~DSI_MODE_FLAG_VRR;
 		c_bridge->dsi_mode.dsi_mode_flags &= ~DSI_MODE_FLAG_DMS_VID;

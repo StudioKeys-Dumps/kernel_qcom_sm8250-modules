@@ -299,6 +299,13 @@ struct sde_connector_ops {
 			struct msm_display_kickoff_params *params);
 
 	/**
+	 * post_flush - trigger display programming immediately after CTL flush
+	 * @connector: Pointer to drm connector structure
+	 * @display: Pointer to private display structure
+	 */
+	void (*post_flush)(struct drm_connector *connector, void *display);
+
+	/**
 	 * clk_ctrl - perform clk enable/disable on the connector
 	 * @handle: Pointer to clk handle
 	 * @type: Type of clks
@@ -1419,6 +1426,12 @@ int sde_connector_register_custom_event(struct sde_kms *kms,
  * Returns: Zero on success
  */
 int sde_connector_pre_kickoff(struct drm_connector *connector);
+
+/**
+ * sde_connector_post_flush - trigger post-flush programming at kickoff
+ * @connector: Pointer to drm connector object
+ */
+void sde_connector_post_flush(struct drm_connector *connector);
 
 /**
  * sde_connector_prepare_commit - trigger commit time feature programming
