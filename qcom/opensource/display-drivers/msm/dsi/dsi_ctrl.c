@@ -2729,7 +2729,8 @@ int dsi_ctrl_timing_db_update(struct dsi_ctrl *dsi_ctrl,
 		pf_time_in_us = 2000;
 	}
 
-	usleep_range(pf_time_in_us, pf_time_in_us + 10);
+	if (pf_time_in_us)
+		usleep_range(pf_time_in_us, pf_time_in_us + 10);
 
 	if (dsi_ctrl->hw.ops.set_timing_db[dsi_ctrl->disp_op])
 		dsi_ctrl->hw.ops.set_timing_db[dsi_ctrl->disp_op](&dsi_ctrl->hw, enable);
