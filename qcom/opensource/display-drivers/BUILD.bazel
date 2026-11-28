@@ -132,3 +132,6 @@ define_bengal()
 
 load(":targets/malabar.bzl", "define_malabar")
 define_malabar()
+
+load(":targets/kona.bzl", "define_kona")
+define_kona()

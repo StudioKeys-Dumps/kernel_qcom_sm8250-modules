@@ -51,6 +51,7 @@ int dsi_pll_program_slave(struct dsi_pll_resource *pll_res, bool skip_op)
 
 	switch (pll_res->pll_revision) {
 	case DSI_PLL_5NM:
+	case DSI_PLL_7NM_V4_1:
 		rc = dsi_pll_5nm_program_slave(pll_res, skip_op);
 		break;
 	case DSI_PLL_4NM:
