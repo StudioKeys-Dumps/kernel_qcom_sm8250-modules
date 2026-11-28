@@ -1565,7 +1565,8 @@ int dsi_conn_post_kickoff(struct drm_connector *connector,
 			if (!ctrl->ctrl || (ctrl == m_ctrl))
 				continue;
 
-			rc = dsi_ctrl_timing_db_update(ctrl->ctrl, false, pf_time_in_us);
+			/* Programmable fetch sleep already elapsed on master ctrl. */
+			rc = dsi_ctrl_timing_db_update(ctrl->ctrl, false, 0);
 			if (rc) {
 				DSI_ERR("[%s] failed to dfps update rc=%d\n",
 					display->name,  rc);

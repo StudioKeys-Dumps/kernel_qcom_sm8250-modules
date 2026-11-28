@@ -31,7 +31,7 @@
 
 /* Poll time to do recovery during active region */
 #define POLL_TIME_USEC_FOR_LN_CNT 500
-#define MAX_POLL_CNT 10
+#define MAX_POLL_CNT 50
 #define ESYNC_EMSYNC_TO_PANEL_VSYNC_NS 100
 
 static bool sde_encoder_phys_vid_is_master(
@@ -3127,11 +3127,12 @@ static int sde_encoder_phys_vid_wait_for_active(
 			return 0;
 		}
 
-		SDE_ERROR_VIDENC(vid_enc, "line count is less. line_cnt = %d\n", ln_cnt);
+		SDE_DEBUG_VIDENC(vid_enc, "line count is less. line_cnt = %d\n", ln_cnt);
 		udelay(POLL_TIME_USEC_FOR_LN_CNT);
 		retry--;
 	}
 
+	SDE_ERROR_VIDENC(vid_enc, "wait for active timed out, line_cnt = %d\n", ln_cnt);
 	return -EINVAL;
 }
 
