@@ -113,6 +113,7 @@ def external_deps(target, variant):
         "parrot",
         "vienna",
         "vienna-le",
+        "kona",
         "lahaina",
         "art",
         "bengal",
