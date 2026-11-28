@@ -3,6 +3,7 @@ targets = [
     "canoe",
     "gen3auto",
     "bengal",
+    "kona",
     "malabar",
     "sun",
     "vienna",

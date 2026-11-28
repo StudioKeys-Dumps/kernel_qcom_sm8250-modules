@@ -411,6 +411,7 @@ int dsi_catalog_phy_pll_setup(struct dsi_phy_hw *phy, u32 pll_ver)
 
 	switch (pll_ver) {
 	case DSI_PLL_VERSION_5NM:
+	case DSI_PLL_VERSION_7NM_V4_1:
 		phy->ops.configure[MSM_DISP_OP_HWIO] = dsi_pll_5nm_configure;
 		phy->ops.pll_toggle[MSM_DISP_OP_HWIO] = dsi_pll_5nm_toggle;
 		break;

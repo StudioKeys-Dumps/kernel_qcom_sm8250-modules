@@ -184,6 +184,10 @@ static const struct dp_pll_ver_spec_info dp_pll_5nm_v2 = {
 	.revision = DP_PLL_5NM_V2,
 };
 
+static const struct dp_pll_ver_spec_info dp_pll_7nm = {
+	.revision = DP_PLL_7NM,
+};
+
 static const struct dp_pll_ver_spec_info dp_pll_4nm_v1 = {
 	.revision = DP_PLL_4NM_V1,
 };
@@ -209,6 +213,8 @@ static const struct of_device_id dp_pll_of_match[] = {
 	  .data = &dp_pll_5nm_v1,},
 	{ .compatible = "qcom,dp-pll-5nm-v2",
 	  .data = &dp_pll_5nm_v2,},
+	{ .compatible = "qcom,mdss_dp_pll_7nm",
+	  .data = &dp_pll_7nm,},
 	{ .compatible = "qcom,dp-pll-4nm-v1",
 	  .data = &dp_pll_4nm_v1,},
 	{ .compatible = "qcom,dp-pll-4nm-v1.1",
