@@ -449,7 +449,9 @@ static int wcd938x_tx_connect_port(struct snd_soc_component *component,
 		ch_rate = clk_rate;
 
 	slave_ch_idx = wcd938x_slave_get_slave_ch_val(slv_port_type);
-	if (slave_ch_idx != -EINVAL)
+	/* a channel map set from userspace overrides the devicetree */
+	if (slave_ch_idx != -EINVAL &&
+	    wcd938x->tx_master_ch_map[slave_ch_idx] != ZERO)
 		ch_type = wcd938x->tx_master_ch_map[slave_ch_idx];
 
 	dev_dbg(component->dev, "%s slv_ch_idx: %d, mstr_ch_type: %d\n",
