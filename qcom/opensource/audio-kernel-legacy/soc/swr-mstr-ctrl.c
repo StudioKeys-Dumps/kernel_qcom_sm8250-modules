@@ -770,7 +770,10 @@ static int swrm_get_port_config(struct swr_mstr_ctrl *swrm)
 			SWR_CLK_RATE_4P8MHZ)
 		usecase = 1;
 
+	/* not every machine has a frame shape for each use case */
 	params = swrm->port_param[usecase];
+	if (!params)
+		params = swrm->port_param[SWR_UC0];
 	copy_port_tables(swrm, params);
 
 	return 0;
