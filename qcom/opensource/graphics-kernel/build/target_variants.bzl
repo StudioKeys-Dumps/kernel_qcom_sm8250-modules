@@ -1,6 +1,7 @@
 targets = [
     # keep sorted
     "canoe",
+    "kona",
     "lahaina",
     "malabar",
     "monaco",
