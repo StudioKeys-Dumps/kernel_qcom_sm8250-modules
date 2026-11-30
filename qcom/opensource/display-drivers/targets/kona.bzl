@@ -25,6 +25,7 @@ def define_kona():
                     "CONFIG_DRM_SDE_EVTLOG_DEBUG",
                     "CONFIG_QCOM_MDSS_PLL",
                     "CONFIG_DRM_SDE_RSC",
+                    "CONFIG_LEGACY_INTR_DEF",
                     "CONFIG_THERMAL_OF",
                     "CONFIG_MDSS_HFI_ADAPTER",
                     "CONFIG_MDSS_HFI",
