@@ -6,6 +6,7 @@
 
 #include <linux/delay.h>
 #include <linux/module.h>
+#include <linux/of.h>
 #include <linux/soc/qcom/qmi.h>
 #include <linux/vmalloc.h>
 
@@ -879,6 +880,39 @@ static char *cnss_bdf_type_to_str(enum cnss_bdf_type bdf_type)
 	}
 }
 
+static const char *cnss_get_dt_bdf_name(struct cnss_plat_data *plat_priv)
+{
+	struct device_node *chosen;
+	const char *bootargs = NULL;
+	const char *hwc;
+
+	if (strcmp(plat_priv->bdfname_dt, "bd_m82.elf") != 0)
+		return plat_priv->bdfname_dt;
+
+	chosen = of_find_node_by_path("/chosen");
+	if (!chosen)
+		return plat_priv->bdfname_dt;
+
+	if (of_property_read_string(chosen, "bootargs", &bootargs) == 0 &&
+	    bootargs) {
+		hwc = strstr(bootargs, "androidboot.hwc=");
+		if (hwc) {
+			hwc += strlen("androidboot.hwc=");
+			if (!strncmp(hwc, "IN", 2)) {
+				of_node_put(chosen);
+				return "bd_m82in.elf";
+			}
+			if (!strncmp(hwc, "GL", 2)) {
+				of_node_put(chosen);
+				return "bd_m82gl.elf";
+			}
+		}
+	}
+
+	of_node_put(chosen);
+	return plat_priv->bdfname_dt;
+}
+
 static int cnss_get_bdf_file_name(struct cnss_plat_data *plat_priv,
 				  u32 bdf_type, char *filename,
 				  u32 filename_len)
@@ -890,7 +924,7 @@ static int cnss_get_bdf_file_name(struct cnss_plat_data *plat_priv,
 	case CNSS_BDF_ELF:
 		if (plat_priv->bdfname_dt[0] != 0) {
 			snprintf(filename_tmp, filename_len, "%s",
-				 plat_priv->bdfname_dt);
+				 cnss_get_dt_bdf_name(plat_priv));
 			cnss_pr_dbg("filename_tmp:%s len:%d\n",
 				    filename_tmp, filename_len);
 		/* Board ID will be equal or less than 0xFF in GF mask case */
