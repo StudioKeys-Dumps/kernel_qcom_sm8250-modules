@@ -211,6 +211,19 @@ def define_lahaina():
     ]
   )
 
+def define_kona():
+    define_bt_modules(
+        target = "kona",
+        modules = [
+            "btpower",
+            "bt_fm_slim",
+        ],
+        config_options = [
+            "CONFIG_MSM_BT_POWER",
+            "CONFIG_BTFM_SLIM",
+        ]
+    )
+
 def define_hamoa_la():
     define_bt_modules(
         target = "hamoa_la",
