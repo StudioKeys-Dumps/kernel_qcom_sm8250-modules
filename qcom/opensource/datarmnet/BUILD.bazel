@@ -21,6 +21,11 @@ define_rmnet_core_module("monaco", "consolidate")
 define_rmnet_ctl_module("monaco", "perf")
 define_rmnet_core_module("monaco", "perf")
 
+define_rmnet_ctl_module("kona", "consolidate")
+define_rmnet_core_module("kona", "consolidate")
+define_rmnet_ctl_module("kona", "perf")
+define_rmnet_core_module("kona", "perf")
+
 define_rmnet_ctl_module("lahaina", "consolidate")
 define_rmnet_core_module("lahaina", "consolidate")
 define_rmnet_ctl_module("lahaina", "perf")

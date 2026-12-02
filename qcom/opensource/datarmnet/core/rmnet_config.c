@@ -30,7 +30,7 @@
 #include "rmnet_genl.h"
 #include "rmnet_qmi.h"
 #include "qmi_rmnet.h"
-#if !defined(TRANSPORT_RMNET_BAM)
+#if !defined(TRANSPORT_RMNET_BAM) && !defined(TRANSPORT_RMNET_MHI)
 #include <linux/ipa.h>
 #endif
 #define CONFIG_QTI_QMI_RMNET 1
@@ -148,7 +148,7 @@ static int rmnet_register_real_device(struct net_device *real_dev)
 
 	rmnet_map_tx_aggregate_init(port);
 	rmnet_map_cmd_init(port);
-#if !defined(TRANSPORT_RMNET_BAM)
+#if !defined(TRANSPORT_RMNET_BAM) && !defined(TRANSPORT_RMNET_MHI)
 	if (ipa_register_notifier(&rmnet_ipa_notify_cb) < 0) {
 		rc = -ENOMEM;
 		goto err;
@@ -932,6 +932,8 @@ static void __exit rmnet_exit(void)
 #if !defined(TRANSPORT_RMNET_BAM)
 	rmnet_ll_exit();
 	rmnet_core_genl_deinit();
+#endif
+#if !defined(TRANSPORT_RMNET_BAM) && !defined(TRANSPORT_RMNET_MHI)
 	ipa_unregister_notifier(&rmnet_ipa_notify_cb);
 #endif
 	qmi_reset_pm_notifier_state(0);

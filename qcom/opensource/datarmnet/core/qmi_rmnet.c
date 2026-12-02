@@ -30,7 +30,7 @@
 #include <linux/ipv6.h>
 #include <linux/suspend.h>
 #include <linux/notifier.h>
-#if !defined(TRANSPORT_RMNET_BAM)
+#if !defined(TRANSPORT_RMNET_BAM) && !defined(TRANSPORT_RMNET_MHI)
 #include <linux/ipa.h>
 #endif
 #include "rmnet_mem.h"

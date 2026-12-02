@@ -21,7 +21,7 @@
 #include <linux/ipv6.h>
 #include <linux/inet.h>
 #include <net/sock.h>
-#if !defined(TRANSPORT_RMNET_BAM)
+#if !defined(TRANSPORT_RMNET_BAM) && !defined(TRANSPORT_RMNET_MHI)
 #include <linux/ipa.h>
 #endif
 #include <linux/tracepoint.h>
@@ -513,7 +513,7 @@ drop:
 	kfree_skb(skb);
 }
 
-#if !defined(TRANSPORT_RMNET_BAM)
+#if !defined(TRANSPORT_RMNET_BAM) && !defined(TRANSPORT_RMNET_MHI)
 int rmnet_ipa_notify_cb(struct notifier_block *nb,
 			unsigned long event, void *data)
 {
