@@ -11,6 +11,7 @@ targets = [
     "seraph",
     "hamoa",
     "hamoa_la",
+    "kona",
     "lahaina"
 ]
 
