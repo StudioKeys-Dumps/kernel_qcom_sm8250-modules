@@ -6,6 +6,7 @@ targets = [
     "chora",
     "gen3auto",
     "hamoa",
+    "kona",
     "neo-la",
     "pineapple",
     "seraph",
