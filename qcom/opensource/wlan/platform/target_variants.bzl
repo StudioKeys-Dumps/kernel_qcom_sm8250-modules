@@ -9,6 +9,7 @@ targets = [
     "glymur",
     "hamoa",
     "hamoa_la",
+    "kona",
     "lahaina",
     "malabar",
     "monaco",
