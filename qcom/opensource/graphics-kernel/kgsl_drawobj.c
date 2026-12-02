@@ -1352,6 +1352,15 @@ static int add_syncpoints_compat(struct kgsl_device *device,
 }
 #endif
 
+/* Legacy userspace passes the whole list size as the per-entry size. */
+static int copy_list_entry_from_user(void *dst, size_t ksize,
+		const void __user *src, size_t usize)
+{
+	memset(dst, 0, ksize);
+
+	return copy_from_user(dst, src, min(ksize, usize)) ? -EFAULT : 0;
+}
+
 /* Returns:
  *   -EINVAL: Bad data
  *   0: All data fields are empty (nothing to do)
@@ -1482,7 +1491,7 @@ int kgsl_drawobj_cmd_add_cmdlist(struct kgsl_device *device,
 		return ret;
 
 	for (i = 0; i < count; i++) {
-		if (copy_struct_from_user(&obj, sizeof(obj), ptr, size))
+		if (copy_list_entry_from_user(&obj, sizeof(obj), ptr, size))
 			return -EFAULT;
 
 		/* Sanity check the flags */
@@ -1521,7 +1530,7 @@ int kgsl_drawobj_cmd_add_memlist(struct kgsl_device *device,
 		return ret;
 
 	for (i = 0; i < count; i++) {
-		if (copy_struct_from_user(&obj, sizeof(obj), ptr, size))
+		if (copy_list_entry_from_user(&obj, sizeof(obj), ptr, size))
 			return -EFAULT;
 
 		if (!(obj.flags & KGSL_OBJLIST_MEMOBJ)) {
@@ -1599,7 +1608,8 @@ int kgsl_drawobj_sync_add_synclist(struct kgsl_device *device,
 		return -ENOMEM;
 
 	for (i = 0; i < count; i++) {
-		if (copy_struct_from_user(&syncpoint, sizeof(syncpoint), ptr, size))
+		if (copy_list_entry_from_user(&syncpoint, sizeof(syncpoint),
+				ptr, size))
 			return -EFAULT;
 
 		sync.type = syncpoint.type;
