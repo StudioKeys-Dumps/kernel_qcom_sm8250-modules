@@ -2276,7 +2276,12 @@ config DP_MLO_LINK_STATS_SUPPORT
 
 config MULTI_IF_NAME
 	string "set MULTI_IF_NAME"
+	depends on !WLAN_SINGLE_IF_NAME
 	default "wlan"
+
+config WLAN_SINGLE_IF_NAME
+	bool "Build a single driver instance without MULTI_IF_NAME"
+	default n
 
 config CFG80211_EXT_FEATURE_AUTH_AND_DEAUTH_RANDOM_TA
 	bool "enable CFG80211_EXT_FEATURE_AUTH_AND_DEAUTH_RANDOM_TA"
