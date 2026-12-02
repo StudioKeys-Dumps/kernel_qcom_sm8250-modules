@@ -3,7 +3,38 @@ load("@rules_pkg//pkg:install.bzl", "pkg_install")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
 load("//build/kernel/kleaf:kernel.bzl", "ddk_module")
 
+MHI_TRANSPORT_TARGETS = ["kona"]
+
+def _mhi_deps(kernel_build_variant):
+    return [
+        soc_label("{}/drivers/bus/mhi/host/mhi".format(kernel_build_variant)),
+    ]
+
+def _define_rmnet_ctl_mhi_module(target, variant):
+    kernel_build_variant = "{}_{}".format(target, variant)
+
+    ddk_module(
+        name = "{}_rmnet_ctl".format(kernel_build_variant),
+        out = "rmnet_ctl.ko",
+        srcs = [
+            "core/rmnet_ctl_client.c",
+            "core/rmnet_ctl_client.h",
+            "core/rmnet_ctl_mhi.c",
+            "core/rmnet_ctl.h",
+        ],
+        kconfig = "core/Kconfig",
+        kernel_build = soc_label("{}_base_kernel".format(kernel_build_variant)),
+        deps = [
+            soc_label("all_headers"),
+            soc_label("{}/kernel/trace/qcom_ipc_logging".format(kernel_build_variant)),
+        ] + _mhi_deps(kernel_build_variant),
+    )
+
 def define_rmnet_ctl_module(target, variant):
+    if target in MHI_TRANSPORT_TARGETS:
+        _define_rmnet_ctl_mhi_module(target, variant)
+        return
+
     kernel_build_variant = "{}_{}".format(target, variant)
     deps_ctl = [
         soc_label("all_headers"),
@@ -94,7 +125,11 @@ def define_rmnet_core_module(target, variant):
         modules_label("qcom/opensource/datarmnet-ext/mem:{}_rmnet_mem".format(kernel_build_variant)),
         modules_label("qcom/opensource/datarmnet-ext/mem:rmnet_mem_uapi_headers"),
     ]
-    if target != "shikra":
+    if target in MHI_TRANSPORT_TARGETS:
+        rmnet_core_deps += [
+            ":{}_rmnet_ctl".format(kernel_build_variant),
+        ] + _mhi_deps(kernel_build_variant)
+    elif target != "shikra":
         rmnet_core_deps += [
             ":{}_rmnet_ctl".format(kernel_build_variant),
             modules_label("qcom/opensource/dataipa:{}_ipam".format(kernel_build_variant)),
@@ -116,13 +151,18 @@ def define_rmnet_core_module(target, variant):
         "core/wda_qmi.c",
         "core/rmnet_qmap.c",
         "core/rmnet_ll.c",
-        "core/rmnet_ll_ipa.c",
         "core/rmnet_ll_qmap.c",
     ]
+    if target in MHI_TRANSPORT_TARGETS:
+        rmnet_core_srcs.append("core/rmnet_ll_mhi.c")
+    else:
+        rmnet_core_srcs.append("core/rmnet_ll_ipa.c")
 
     rmnet_local_defines = ["RMNET_TRACE_INCLUDE_PATH={}/core".format(include_base)]
     if target == "shikra":
         rmnet_local_defines += ["TRANSPORT_RMNET_BAM"]
+    elif target in MHI_TRANSPORT_TARGETS:
+        rmnet_local_defines += ["TRANSPORT_RMNET_MHI"]
 
     ddk_module(
         name = "{}_rmnet_core".format(kernel_build_variant),
