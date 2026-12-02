@@ -159,6 +159,13 @@ static inline bool sde_kms_in_loopback_mode(struct drm_crtc_state *crtc_state)
 	return cstate->in_loopback_transition;
 }
 
+static bool sde_kms_crtc_props_updated(struct drm_crtc_state *crtc_state)
+{
+	struct sde_crtc_state *cstate = to_sde_crtc_state(crtc_state);
+
+	return !list_empty(&cstate->property_state.dirty_list);
+}
+
 bool sde_is_custom_client(void)
 {
 	return sdecustom;
@@ -5410,6 +5417,7 @@ static const struct msm_kms_funcs kms_funcs = {
 	.get_dsc_count = sde_kms_get_dsc_count,
 	.in_trusted_vm = sde_kms_in_trusted_vm,
 	.in_loopback_mode = sde_kms_in_loopback_mode,
+	.crtc_props_updated = sde_kms_crtc_props_updated,
 	.idle_timer_control = sde_kms_idle_timer_control,
 };
 

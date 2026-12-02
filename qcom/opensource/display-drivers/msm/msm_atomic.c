@@ -816,6 +816,41 @@ static void msm_atomic_commit_dispatch(struct drm_device *dev,
  * RETURNS
  * Zero for success or -errno.
  */
+/* Legacy compositors RMFB buffers that are still on screen. */
+static bool msm_atomic_is_fb_removal(struct msm_kms *kms,
+		struct drm_atomic_state *state)
+{
+	struct drm_plane *plane;
+	struct drm_plane_state *old_plane_state, *new_plane_state;
+	struct drm_crtc *crtc;
+	struct drm_crtc_state *crtc_state;
+	struct drm_connector *conn;
+	struct drm_connector_state *conn_state;
+	int i, planes = 0;
+
+	if (!kms || !kms->funcs->crtc_props_updated)
+		return false;
+
+	for_each_oldnew_plane_in_state(state, plane, old_plane_state,
+			new_plane_state, i) {
+		if (!old_plane_state->fb || new_plane_state->fb ||
+				new_plane_state->crtc)
+			return false;
+		planes++;
+	}
+
+	for_each_new_connector_in_state(state, conn, conn_state, i)
+		return false;
+
+	for_each_new_crtc_in_state(state, crtc, crtc_state, i) {
+		if (drm_atomic_crtc_needs_modeset(crtc_state) ||
+				kms->funcs->crtc_props_updated(crtc_state))
+			return false;
+	}
+
+	return planes > 0;
+}
+
 int msm_atomic_commit(struct drm_device *dev,
 		struct drm_atomic_state *state, bool nonblock)
 {
@@ -830,6 +865,11 @@ int msm_atomic_commit(struct drm_device *dev,
 	if (!priv || priv->shutdown_in_progress) {
 		DRM_ERROR("priv is null or shutdwon is in-progress\n");
 		return -EINVAL;
+	}
+
+	if (msm_atomic_is_fb_removal(priv->kms, state)) {
+		DRM_DEBUG_ATOMIC("keeping planes of a removed fb on screen\n");
+		return 0;
 	}
 
 	SDE_ATRACE_BEGIN("atomic_commit");
