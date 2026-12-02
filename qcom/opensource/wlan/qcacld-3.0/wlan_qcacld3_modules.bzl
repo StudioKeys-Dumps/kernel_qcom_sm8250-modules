@@ -87,7 +87,10 @@ _target_chipset_map = {
     "glymur": [
         "kiwi-v2",
         "wcn7760",
-    ]
+    ],
+    "kona": [
+        "qca6390",
+    ],
 }
 
 _chipset_hw_map = {
@@ -2725,6 +2728,8 @@ def _define_module_for_target_variant_chipset(target, variant, chipset):
         out = "wlan.ko"
     elif target == "sa510m":
         out = "{}.ko".format(chipset)
+    elif target == "kona":
+        out = "qca_cld3_wlan.ko"
     else:
         out = "qca_cld3_{}.ko".format(chipset.replace("-", "_"))
 
@@ -2763,7 +2768,7 @@ def _define_module_for_target_variant_chipset(target, variant, chipset):
             "//dataipa:include_headers",
             "//dataipa:{}_{}_ipam".format(target, variant),
         ]
-    elif target != "x1e80100" and target != "anorak" and target != "neo-la" and target != "seraph" and target != "autogvm" and target != "autoghgvm" and target != "hamoa" and target != "alor-le" and target != "shikra" and target != "hamoa_la" and target != "glymur":
+    elif target != "x1e80100" and target != "anorak" and target != "neo-la" and target != "seraph" and target != "autogvm" and target != "autoghgvm" and target != "hamoa" and target != "alor-le" and target != "shikra" and target != "hamoa_la" and target != "glymur" and target != "kona":
         deps = deps + [
             modules_label("qcom/opensource/dataipa:include_headers"),
             modules_label("qcom/opensource/dataipa:{}_{}_ipam".format(target, variant)),
