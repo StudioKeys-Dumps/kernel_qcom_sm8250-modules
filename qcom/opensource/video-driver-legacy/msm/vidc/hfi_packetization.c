@@ -122,6 +122,8 @@ int create_pkt_cmd_sys_coverage_config(
 	struct hfi_cmd_sys_set_property_packet *pkt,
 	u32 mode, u32 sid)
 {
+	u32 *data;
+
 	if (!pkt) {
 		s_vpr_e(sid, "In %s(), No input packet\n", __func__);
 		return -EINVAL;
@@ -131,9 +133,10 @@ int create_pkt_cmd_sys_coverage_config(
 		sizeof(u32);
 	pkt->packet_type = HFI_CMD_SYS_SET_PROPERTY;
 	pkt->num_properties = 1;
-	pkt->rg_property_data[0] = HFI_PROPERTY_SYS_CONFIG_COVERAGE;
-	pkt->rg_property_data[1] = mode;
-	s_vpr_h(sid, "Firmware coverage mode %d\n", pkt->rg_property_data[1]);
+	data = pkt->rg_property_data;
+	data[0] = HFI_PROPERTY_SYS_CONFIG_COVERAGE;
+	data[1] = mode;
+	s_vpr_h(sid, "Firmware coverage mode %d\n", data[1]);
 	return 0;
 }
 

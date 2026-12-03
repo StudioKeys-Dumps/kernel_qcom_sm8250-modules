@@ -3,8 +3,7 @@
  * Copyright (c) 2012-2021, The Linux Foundation. All rights reserved.
  */
 
-#include <asm/dma-iommu.h>
-#include <linux/dma-iommu.h>
+#include <linux/dma-mapping.h>
 #include <linux/iommu.h>
 #include <linux/of.h>
 #include <linux/slab.h>
@@ -12,7 +11,6 @@
 #include "msm_vidc_debug.h"
 #include "msm_vidc_resources.h"
 #include "msm_vidc_res_parse.h"
-#include "soc/qcom/secure_buffer.h"
 
 enum clock_properties {
 	CLOCK_PROP_HAS_SCALING = 1 << 0,
@@ -415,19 +413,6 @@ static int msm_vidc_populate_bus(struct device *dev,
 		goto err_bus;
 	}
 
-	rc = of_property_read_u32(dev->of_node, "qcom,bus-master",
-			&bus->master);
-	if (rc) {
-		d_vpr_e("'bus-master' not found in node\n");
-		goto err_bus;
-	}
-
-	rc = of_property_read_u32(dev->of_node, "qcom,bus-slave", &bus->slave);
-	if (rc) {
-		d_vpr_e("'bus-slave' not found in node\n");
-		goto err_bus;
-	}
-
 	rc = of_property_read_string(dev->of_node, "qcom,mode",
 			&bus->mode);
 
@@ -448,8 +433,7 @@ static int msm_vidc_populate_bus(struct device *dev,
 
 	buses->count++;
 	bus->dev = dev;
-	d_vpr_h("Found bus %s [%d->%d] with mode %s\n",
-			bus->name, bus->master, bus->slave, bus->mode);
+	d_vpr_h("Found bus %s with mode %s\n", bus->name, bus->mode);
 err_bus:
 	return rc;
 }
@@ -580,7 +564,7 @@ static int msm_vidc_load_regulator_table(
 			d_vpr_e("Failed to alloc memory for regulator name\n");
 			goto err_reg_name_alloc;
 		}
-		strlcpy(rinfo->name, domains_property->name,
+		strscpy(rinfo->name, domains_property->name,
 			(supply - domains_property->name) + 1);
 
 		rinfo->has_hw_power_collapse = of_property_read_bool(
@@ -821,8 +805,8 @@ int read_platform_resources_from_drv_data(
 			"qcom,fw-unload-delay");
 	res->msm_vidc_hw_rsp_timeout = find_key_value(platform_data,
 			"qcom,hw-resp-timeout");
-	res->cvp_internal = find_key_value(platform_data,
-			"qcom,cvp-internal");
+	if (find_key_value(platform_data, "qcom,cvp-internal"))
+		d_vpr_e("%s: CVP over DSP is not supported\n", __func__);
 	res->cvp_external = find_key_value(platform_data,
 			"qcom,cvp-external");
 	res->non_fatal_pagefaults = find_key_value(platform_data,
@@ -915,8 +899,10 @@ int read_platform_resources_from_dt(
 	res->register_base = kres ? kres->start : -1;
 	res->register_size = kres ? (kres->end + 1 - kres->start) : -1;
 
-	kres = platform_get_resource(pdev, IORESOURCE_IRQ, 0);
-	res->irq = kres ? kres->start : -1;
+	rc = platform_get_irq(pdev, 0);
+	if (rc < 0)
+		return rc;
+	res->irq = rc;
 
 	rc = msm_vidc_load_subcache_info(res);
 	if (rc)
@@ -997,7 +983,7 @@ static int msm_vidc_setup_context_bank(struct msm_vidc_platform_resources *res,
 		struct context_bank_info *cb, struct device *dev)
 {
 	int rc = 0;
-	struct bus_type *bus;
+	const struct bus_type *bus;
 
 	if (!dev || !cb || !res) {
 		d_vpr_e("%s: Invalid Input params\n", __func__);
@@ -1012,14 +998,7 @@ static int msm_vidc_setup_context_bank(struct msm_vidc_platform_resources *res,
 		goto remove_cb;
 	}
 
-	 cb->domain = iommu_get_domain_for_dev(cb->dev);
-
-	/*
-	 * When memory is fragmented, below configuration increases the
-	 * possibility to get a mapping for buffer in the configured CB.
-	 */
-	if (!strcmp(cb->name, "venus_ns"))
-		iommu_dma_enable_best_fit_algo(cb->dev);
+	cb->domain = iommu_get_domain_for_dev(cb->dev);
 
 	 /*
 	 * configure device segment size and segment boundary to ensure
@@ -1029,8 +1008,8 @@ static int msm_vidc_setup_context_bank(struct msm_vidc_platform_resources *res,
 	if (!dev->dma_parms)
 		dev->dma_parms =
 			devm_kzalloc(dev, sizeof(*dev->dma_parms), GFP_KERNEL);
-	dma_set_max_seg_size(dev, DMA_BIT_MASK(32));
-	dma_set_seg_boundary(dev, (unsigned long)DMA_BIT_MASK(64));
+	dma_set_max_seg_size(dev, UINT_MAX);
+	dma_set_seg_boundary(dev, ULONG_MAX);
 
 	d_vpr_h("Attached %s and created mapping\n", dev_name(dev));
 	d_vpr_h(

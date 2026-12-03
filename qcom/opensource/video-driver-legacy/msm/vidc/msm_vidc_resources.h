@@ -6,6 +6,7 @@
 #ifndef __MSM_VIDC_RESOURCES_H__
 #define __MSM_VIDC_RESOURCES_H__
 
+#include <linux/interconnect.h>
 #include <linux/platform_device.h>
 #include "msm_vidc.h"
 #include <linux/soc/qcom/llcc-qcom.h>
@@ -79,11 +80,9 @@ struct clock_set {
 
 struct bus_info {
 	char *name;
-	int master;
-	int slave;
 	unsigned int range[2];
 	struct device *dev;
-	struct msm_bus_client_handle *client;
+	struct icc_path *path;
 	bool is_prfm_mode;
 	const char *mode;
 };

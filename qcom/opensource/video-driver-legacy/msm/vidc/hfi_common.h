@@ -216,11 +216,6 @@ struct venus_resources {
 	struct msm_vidc_fw fw;
 };
 
-enum dsp_flag {
-	DSP_INIT = BIT(0),
-	DSP_SUSPEND = BIT(1),
-};
-
 enum venus_hfi_state {
 	VENUS_STATE_DEINIT = 1,
 	VENUS_STATE_INIT,
@@ -259,7 +254,7 @@ struct venus_hfi_device {
 	struct msm_vidc_bus_data bus_vote;
 	bool power_enabled;
 	struct mutex lock;
-	msm_vidc_callback callback;
+	hfi_cmd_response_callback callback;
 	struct vidc_mem_addr iface_q_table;
 	struct vidc_mem_addr dsp_iface_q_table;
 	struct vidc_mem_addr qdss;
@@ -267,7 +262,6 @@ struct venus_hfi_device {
 	struct vidc_mem_addr mem_addr;
 	struct vidc_iface_q_info iface_queues[VIDC_IFACEQ_NUMQ];
 	struct vidc_iface_q_info dsp_iface_queues[VIDC_IFACEQ_NUMQ];
-	u32 dsp_flags;
 	struct hal_data *hal_data;
 	struct workqueue_struct *vidc_workq;
 	struct workqueue_struct *venus_pm_workq;

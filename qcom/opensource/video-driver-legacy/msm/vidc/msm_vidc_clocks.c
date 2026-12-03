@@ -1128,7 +1128,7 @@ int msm_dcvs_try_enable(struct msm_vidc_inst *inst)
 			inst->clk_data.low_latency_mode ||
 			inst->batch.enable ||
 			is_turbo_session(inst) ||
-			inst->rc_type == V4L2_MPEG_VIDEO_BITRATE_MODE_CQ ||
+			inst->rc_type == V4L2_MPEG_VIDEO_BITRATE_MODE_MSM_CQ ||
 			disable_hfr_dcvs);
 
 	s_vpr_hp(inst->sid, "DCVS %s: %pK\n",
@@ -1294,7 +1294,7 @@ int msm_vidc_decide_work_route_iris1(struct msm_vidc_inst *inst)
 			goto decision_done;
 		}
 
-		if (inst->rc_type == V4L2_MPEG_VIDEO_BITRATE_MODE_CQ) {
+		if (inst->rc_type == V4L2_MPEG_VIDEO_BITRATE_MODE_MSM_CQ) {
 			pdata.video_work_route = 2;
 			goto decision_done;
 		}
@@ -1306,7 +1306,7 @@ int msm_vidc_decide_work_route_iris1(struct msm_vidc_inst *inst)
 		fps = inst->clk_data.frame_rate >> 16;
 		mbps = NUM_MBS_PER_SEC(output_height, output_width, fps);
 		if (slice_mode ==
-			V4L2_MPEG_VIDEO_MULTI_SICE_MODE_MAX_BYTES ||
+			V4L2_MPEG_VIDEO_MULTI_SLICE_MODE_MAX_BYTES ||
 			(inst->rc_type == V4L2_MPEG_VIDEO_BITRATE_MODE_CBR &&
 			mbps <= CBR_MB_LIMIT) ||
 			(inst->rc_type ==
@@ -1370,7 +1370,7 @@ int msm_vidc_decide_work_route_iris2(struct msm_vidc_inst *inst)
 		height = f->fmt.pix_mp.height;
 		width = f->fmt.pix_mp.width;
 
-		if (slice_mode == V4L2_MPEG_VIDEO_MULTI_SICE_MODE_MAX_BYTES ||
+		if (slice_mode == V4L2_MPEG_VIDEO_MULTI_SLICE_MODE_MAX_BYTES ||
 			codec == V4L2_PIX_FMT_VP8 || is_legacy_cbr) {
 			pdata.video_work_route = 1;
 		}
@@ -1432,7 +1432,7 @@ static int msm_vidc_decide_work_mode_ar50(struct msm_vidc_inst *inst)
 		if (inst->rc_type == V4L2_MPEG_VIDEO_BITRATE_MODE_VBR ||
 		    inst->rc_type == V4L2_MPEG_VIDEO_BITRATE_MODE_MBR ||
 		    inst->rc_type == V4L2_MPEG_VIDEO_BITRATE_MODE_MBR_VFR ||
-		    inst->rc_type == V4L2_MPEG_VIDEO_BITRATE_MODE_CQ)
+		    inst->rc_type == V4L2_MPEG_VIDEO_BITRATE_MODE_MSM_CQ)
 			pdata.video_work_mode = HFI_WORKMODE_2;
 	} else {
 		return -EINVAL;
@@ -1646,7 +1646,7 @@ static inline int msm_vidc_power_save_mode_enable(struct msm_vidc_inst *inst,
 			sizeof(hfi_perf_mode));
 	if (rc) {
 		s_vpr_e(inst->sid, "%s: Failed to set power save mode\n",
-			__func__, inst);
+			__func__);
 		return rc;
 	}
 	inst->flags = enable ?
@@ -1696,7 +1696,7 @@ static u32 get_core_load(struct msm_vidc_core *core,
 			cycles = lp_cycles = inst->clk_data.entry->vpp_cycles;
 		} else if (inst->session_type == MSM_VIDC_ENCODER) {
 			lp_mode |= inst->flags & VIDC_LOW_POWER;
-			if (inst->rc_type == V4L2_MPEG_VIDEO_BITRATE_MODE_CQ)
+			if (inst->rc_type == V4L2_MPEG_VIDEO_BITRATE_MODE_MSM_CQ)
 				lp_mode = false;
 
 			cycles = lp_mode ?
@@ -1765,7 +1765,7 @@ int msm_vidc_decide_core_and_power_mode_iris1(struct msm_vidc_inst *inst)
 	s_vpr_h(inst->sid, "Current Load = %d Current LP Load = %d\n",
 		cur_inst_load, cur_inst_lp_load);
 
-	if (inst->rc_type == V4L2_MPEG_VIDEO_BITRATE_MODE_CQ &&
+	if (inst->rc_type == V4L2_MPEG_VIDEO_BITRATE_MODE_MSM_CQ &&
 		(core_load > max_freq || core_lp_load > max_freq)) {
 		s_vpr_e(inst->sid,
 			"CQ session - Core cannot support this load\n");

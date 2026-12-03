@@ -7,9 +7,10 @@
 #define __MSM_VIDC_DEBUG__
 #include <linux/debugfs.h>
 #include <linux/delay.h>
+#include <linux/ktime.h>
 #include <linux/types.h>
 #include "msm_vidc_internal.h"
-#include "trace/events/msm_vidc_events.h"
+#include "msm_vidc_events.h"
 
 #ifndef VIDC_DBG_LABEL
 #define VIDC_DBG_LABEL "msm_vidc"
@@ -84,7 +85,7 @@ extern int msm_vidc_err_recovery_disable;
 		if (is_print_allowed(sid, __level)) { \
 			if (msm_vidc_debug & VIDC_FTRACE) { \
 				char trace_logbuf[MAX_TRACER_LOG_LENGTH]; \
-				int log_length = snprintf(trace_logbuf, \
+				int log_length = scnprintf(trace_logbuf, \
 					MAX_TRACER_LOG_LENGTH, \
 					VIDC_DBG_TAG __fmt, \
 					get_debug_level_str(__level), \
@@ -130,7 +131,7 @@ extern int msm_vidc_err_recovery_disable;
 	do { \
 		if (__level & FW_FTRACE) { \
 			char trace_logbuf[MAX_TRACER_LOG_LENGTH]; \
-			int log_length = snprintf(trace_logbuf, \
+			int log_length = scnprintf(trace_logbuf, \
 				MAX_TRACER_LOG_LENGTH, \
 				FW_DBG_TAG __fmt, \
 				"fw", \
@@ -236,28 +237,20 @@ static inline void put_sid(u32 sid)
 static inline void tic(struct msm_vidc_inst *i, enum profiling_points p,
 				 char *b)
 {
-	struct timeval __ddl_tv;
-
 	if (!i->debug.pdata[p].name[0])
 		memcpy(i->debug.pdata[p].name, b, 64);
 	if ((msm_vidc_debug & VIDC_PERF) &&
 		i->debug.pdata[p].sampling) {
-		do_gettimeofday(&__ddl_tv);
-		i->debug.pdata[p].start =
-			(__ddl_tv.tv_sec * 1000) + (__ddl_tv.tv_usec / 1000);
+		i->debug.pdata[p].start = ktime_to_ms(ktime_get_real());
 			i->debug.pdata[p].sampling = false;
 	}
 }
 
 static inline void toc(struct msm_vidc_inst *i, enum profiling_points p)
 {
-	struct timeval __ddl_tv;
-
 	if ((msm_vidc_debug & VIDC_PERF) &&
 		!i->debug.pdata[p].sampling) {
-		do_gettimeofday(&__ddl_tv);
-		i->debug.pdata[p].stop = (__ddl_tv.tv_sec * 1000)
-			+ (__ddl_tv.tv_usec / 1000);
+		i->debug.pdata[p].stop = ktime_to_ms(ktime_get_real());
 		i->debug.pdata[p].cumulative += i->debug.pdata[p].stop -
 			i->debug.pdata[p].start;
 		i->debug.pdata[p].sampling = true;
