@@ -2,7 +2,7 @@
 #ifndef __MSM_VIDC_PRIVATE_H__
 #define __MSM_VIDC_PRIVATE_H__
 
-#include <linux/videodev2.h>
+#include <media/v4l2_vidc_extensions.h>
 
 /* VIDIOC private video command */
 #define VIDIOC_VIDEO_CMD \
