@@ -28,6 +28,11 @@ ddk_headers(
     includes = ["include", "include/uapi", "include/uapi/audio"]
 )
 ddk_headers(
+    name = "uapi_headers",
+    hdrs = glob(["include/uapi/**/*.h"]),
+    includes = ["include/uapi"]
+)
+ddk_headers(
     name = "audio_src_headers",
     hdrs = glob([
         "asoc/**/*.h",
