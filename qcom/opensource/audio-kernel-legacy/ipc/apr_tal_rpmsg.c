@@ -9,6 +9,7 @@
 #include <linux/wait.h>
 #include <linux/delay.h>
 #include <linux/rpmsg.h>
+#include <linux/of.h>
 #include <ipc/apr_tal.h>
 #include <linux/of_device.h>
 

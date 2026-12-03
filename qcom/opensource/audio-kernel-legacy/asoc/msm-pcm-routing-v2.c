@@ -4425,7 +4425,7 @@ static int msm_pcm_get_ctl_enum_info(struct snd_ctl_elem_info *uinfo,
 		sizeof(uinfo->value.enumerated.name),
 		"ALSA: too long item name '%s'\n",
 		names[uinfo->value.enumerated.item]);
-	strlcpy(uinfo->value.enumerated.name,
+	strscpy(uinfo->value.enumerated.name,
 		names[uinfo->value.enumerated.item],
 		sizeof(uinfo->value.enumerated.name));
 	return 0;
@@ -6673,13 +6673,13 @@ static int msm_pcm_asm_format_put(struct snd_kcontrol *kcontrol,
 
 		if((fe_id < MSM_FRONTEND_DAI_MULTIMEDIA1) ||
 		   (fe_id >= MSM_FRONTEND_DAI_MAX)) {
-			pr_err("%s: Received invalid fe_id %lu\n", __func__, fe_id);
+			pr_err("%s: Received invalid fe_id %d\n", __func__, fe_id);
 			ret = -EINVAL;
 			goto done;
 		}
 		if((mode < MSM_ASM_PLAYBACK_MODE) ||
 		   (mode >= MSM_ASM_MAX_MODE)) {
-			pr_err("%s: Received invalid mode %lu\n", __func__, mode);
+			pr_err("%s: Received invalid mode %d\n", __func__, mode);
 			ret = -EINVAL;
 			goto done;
 		}
@@ -6700,7 +6700,7 @@ static int msm_pcm_asm_format_put(struct snd_kcontrol *kcontrol,
 					loopback_cfg[fe_id].bit_format = format;
 			}
 		}else {
-			pr_err("%s: Received invalid foramt %lu\n", __func__,
+			pr_err("%s: Received invalid foramt %d\n", __func__,
 					asm_cfg_params[2]);
 			ret = -EINVAL;
 			goto done;
@@ -6720,7 +6720,7 @@ static int msm_pcm_asm_format_get(struct snd_kcontrol *kcontrol,
 	ucontrol->value.integer.value[3] = 0;
 	mutex_unlock(&routing_lock);
 
-	pr_debug("%s: fe_id:%d, mode:%d, format:%d, set:%d\n",__func__,
+	pr_debug("%s: fe_id:%ld, mode:%ld, format:%ld, set:%ld\n",__func__,
 			ucontrol->value.integer.value[0],
 			ucontrol->value.integer.value[1],
 			ucontrol->value.integer.value[2],
@@ -32442,7 +32442,7 @@ static int msm_routing_put_app_type_cfg_control(struct snd_kcontrol *kcontrol,
 	mutex_lock(&routing_lock);
 	if (ucontrol->value.integer.value[0] > MAX_APP_TYPES ||
 	    ucontrol->value.integer.value[0] < 0) {
-		pr_err("%s: number of app types %d is invalid\n",
+		pr_err("%s: number of app types %ld is invalid\n",
 			__func__, ucontrol->value.integer.value[0]);
 		mutex_unlock(&routing_lock);
 		return -EINVAL;
@@ -43187,7 +43187,7 @@ static int msm_routing_be_dai_name_table_tlv_get(struct snd_kcontrol *kcontrol,
 	 */
 	for (i = 0; i < MSM_BACKEND_DAI_MAX; i++) {
 		be_dai_name_table[i].be_id = i;
-		strlcpy(be_dai_name_table[i].be_name,
+		strscpy(be_dai_name_table[i].be_name,
 			msm_bedais[i].name,
 			LPASS_BE_NAME_MAX_LENGTH);
 	}
@@ -44316,10 +44316,9 @@ static int msm_routing_pcm_probe(struct platform_device *pdev)
 				NULL, 0);
 }
 
-static int msm_routing_pcm_remove(struct platform_device *pdev)
+static void msm_routing_pcm_remove(struct platform_device *pdev)
 {
 	snd_soc_unregister_component(&pdev->dev);
-	return 0;
 }
 
 static const struct of_device_id msm_pcm_routing_dt_match[] = {

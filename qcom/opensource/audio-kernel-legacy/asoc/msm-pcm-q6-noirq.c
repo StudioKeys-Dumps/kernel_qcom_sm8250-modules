@@ -591,7 +591,7 @@ static snd_pcm_uframes_t msm_pcm_pointer(struct snd_soc_component *component,
 
 static int msm_pcm_copy(struct snd_soc_component *component,
 	struct snd_pcm_substream *substream, int a,
-	 unsigned long hwoff, void __user *buf, unsigned long fbytes)
+	 unsigned long hwoff, struct iov_iter *buf, unsigned long fbytes)
 {
 	return -EINVAL;
 }
@@ -1377,7 +1377,7 @@ static struct snd_soc_component_driver msm_soc_component = {
 	.pcm_construct	= msm_asoc_pcm_new,
 	.open           	= msm_pcm_open,
 	.prepare        	= msm_pcm_prepare,
-	.copy_user      	= msm_pcm_copy,
+	.copy           	= msm_pcm_copy,
 	.hw_params		= msm_pcm_hw_params,
 	.ioctl          	= msm_pcm_ioctl,
 	.trigger        	= msm_pcm_trigger,
@@ -1432,7 +1432,7 @@ static int msm_pcm_probe(struct platform_device *pdev)
 	return rc;
 }
 
-static int msm_pcm_remove(struct platform_device *pdev)
+static void msm_pcm_remove(struct platform_device *pdev)
 {
 	struct msm_plat_data *pdata;
 
@@ -1441,7 +1441,6 @@ static int msm_pcm_remove(struct platform_device *pdev)
 	mutex_destroy(&pdata->lock);
 	devm_kfree(&pdev->dev, pdata);
 	snd_soc_unregister_component(&pdev->dev);
-	return 0;
 }
 static const struct of_device_id msm_pcm_noirq_dt_match[] = {
 	{.compatible = "qcom,msm-pcm-dsp-noirq"},
