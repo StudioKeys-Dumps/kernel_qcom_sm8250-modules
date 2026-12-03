@@ -573,6 +573,8 @@ static int msm_dai_q6_hdmi_dai_remove(struct snd_soc_dai *dai)
 }
 
 static struct snd_soc_dai_ops msm_dai_q6_hdmi_ops = {
+	.probe		= msm_dai_q6_hdmi_dai_probe,
+	.remove		= msm_dai_q6_hdmi_dai_remove,
 	.prepare	= msm_dai_q6_hdmi_prepare,
 	.hw_params	= msm_dai_q6_hdmi_hw_params,
 	.shutdown	= msm_dai_q6_hdmi_shutdown,
@@ -595,8 +597,6 @@ static struct snd_soc_dai_driver msm_dai_q6_hdmi_hdmi_rx_dai = {
 	},
 	.ops = &msm_dai_q6_hdmi_ops,
 	.id = HDMI_RX,
-	.probe = msm_dai_q6_hdmi_dai_probe,
-	.remove = msm_dai_q6_hdmi_dai_remove,
 };
 
 static struct snd_soc_dai_driver msm_dai_q6_hdmi_hdmi_ms_rx_dai = {
@@ -616,8 +616,6 @@ static struct snd_soc_dai_driver msm_dai_q6_hdmi_hdmi_ms_rx_dai = {
 	},
 	.ops = &msm_dai_q6_hdmi_ops,
 	.id = HDMI_RX_MS,
-	.probe = msm_dai_q6_hdmi_dai_probe,
-	.remove = msm_dai_q6_hdmi_dai_remove,
 };
 
 static struct snd_soc_dai_driver msm_dai_q6_display_port_rx_dai[] = {
@@ -638,8 +636,6 @@ static struct snd_soc_dai_driver msm_dai_q6_display_port_rx_dai[] = {
 		},
 		.ops = &msm_dai_q6_hdmi_ops,
 		.id = MSM_DISPLAY_PORT,
-		.probe = msm_dai_q6_hdmi_dai_probe,
-		.remove = msm_dai_q6_hdmi_dai_remove,
 	},
 	{
 		.playback = {
@@ -658,8 +654,6 @@ static struct snd_soc_dai_driver msm_dai_q6_display_port_rx_dai[] = {
 		},
 		.ops = &msm_dai_q6_hdmi_ops,
 		.id = MSM_DISPLAY_PORT1,
-		.probe = msm_dai_q6_hdmi_dai_probe,
-		.remove = msm_dai_q6_hdmi_dai_remove,
 	},
 };
 
@@ -716,10 +710,9 @@ static int msm_dai_q6_hdmi_dev_probe(struct platform_device *pdev)
 	return rc;
 }
 
-static int msm_dai_q6_hdmi_dev_remove(struct platform_device *pdev)
+static void msm_dai_q6_hdmi_dev_remove(struct platform_device *pdev)
 {
 	snd_soc_unregister_component(&pdev->dev);
-	return 0;
 }
 
 static const struct of_device_id msm_dai_q6_hdmi_dt_match[] = {

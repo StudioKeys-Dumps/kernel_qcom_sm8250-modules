@@ -2214,7 +2214,7 @@ struct afe_port_cmd_set_param_v2 {
 	struct mem_mapping_hdr mem_hdr;
 
 	/* The parameter data to be filled when sent inband */
-	u8 param_data[0];
+	u8 param_data[];
 } __packed;
 
 #define AFE_PORT_CMD_SET_PARAM_V3 0x000100FA
@@ -2241,7 +2241,7 @@ struct afe_port_cmd_set_param_v3 {
 	 * The parameter data to be filled when sent inband.
 	 * Must include param_hdr packed correctly.
 	 */
-	u8 param_data[0];
+	u8 param_data[];
 } __packed;
 
 /* Payload of the #AFE_PARAM_ID_LOOPBACK_GAIN_PER_PATH parameter,
@@ -2396,7 +2396,7 @@ struct afe_port_cmd_event_cfg {
 	 * Each event has the structure of
 	 * afe_port_cmd_mod_evt_cfg_payload.
 	 */
-	uint8_t payload[0];
+	uint8_t payload[];
 };
 
 /** Event registration for a module. */
@@ -11996,7 +11996,7 @@ struct avs_svc_api_info {
 
 struct avcs_fwk_ver_info {
 	struct avcs_get_fwk_version avcs_fwk_version;
-	struct avs_svc_api_info services[0];
+	struct avs_svc_api_info services[];
 } __packed;
 
 /* LSM Specific */
@@ -12741,7 +12741,7 @@ struct afe_svc_cmd_set_param_v1 {
 	struct mem_mapping_hdr mem_hdr;
 
 	/* The parameter data to be filled when sent inband */
-	u32 param_data[0];
+	u32 param_data[];
 } __packed;
 
 struct afe_svc_cmd_set_param_v2 {
@@ -12755,7 +12755,7 @@ struct afe_svc_cmd_set_param_v2 {
 	u32 payload_size;
 
 	/* The parameter data to be filled when sent inband */
-	u32 param_data[0];
+	u32 param_data[];
 } __packed;
 
 struct afe_param_hw_mad_ctrl {

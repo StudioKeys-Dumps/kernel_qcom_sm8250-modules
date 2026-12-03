@@ -804,7 +804,7 @@ err:
 }
 
 static int msm_pcm_playback_copy(struct snd_pcm_substream *substream, int a,
-	unsigned long hwoff, void __user *buf, unsigned long fbytes)
+	unsigned long hwoff, struct iov_iter *buf, unsigned long fbytes)
 {
 	int ret = 0;
 	struct voip_buf_node *buf_node = NULL;
@@ -837,8 +837,8 @@ static int msm_pcm_playback_copy(struct snd_pcm_substream *substream, int a,
 			list_del(&buf_node->list);
 			spin_unlock_irqrestore(&prtd->dsp_lock, dsp_flags);
 			if (prtd->mode == MODE_PCM) {
-				ret = copy_from_user(&buf_node->frame.voc_pkt,
-							buf, fbytes);
+				ret = fbytes - copy_from_iter(&buf_node->frame.voc_pkt,
+							      fbytes, buf);
 				if (ret) {
 					pr_err("%s: copy from user failed %d\n",
 					       __func__, ret);
@@ -846,8 +846,8 @@ static int msm_pcm_playback_copy(struct snd_pcm_substream *substream, int a,
 				}
 				buf_node->frame.pktlen = fbytes;
 			} else {
-				ret = copy_from_user(&buf_node->frame,
-							buf, fbytes);
+				ret = fbytes - copy_from_iter(&buf_node->frame,
+							      fbytes, buf);
 				if (ret) {
 					pr_err("%s: copy from user failed %d\n",
 					       __func__, ret);
@@ -877,7 +877,7 @@ static int msm_pcm_playback_copy(struct snd_pcm_substream *substream, int a,
 	return  ret;
 }
 static int msm_pcm_capture_copy(struct snd_pcm_substream *substream,
-		int channel, unsigned long hwoff, void __user *buf,
+		int channel, unsigned long hwoff, struct iov_iter *buf,
 						unsigned long fbytes)
 {
 	int ret = 0;
@@ -913,17 +913,16 @@ static int msm_pcm_capture_copy(struct snd_pcm_substream *substream,
 			list_del(&buf_node->list);
 			spin_unlock_irqrestore(&prtd->dsp_ul_lock, dsp_flags);
 			if (prtd->mode == MODE_PCM) {
-				ret = copy_to_user(buf,
-						   &buf_node->frame.voc_pkt,
-						   buf_node->frame.pktlen);
+				ret = buf_node->frame.pktlen -
+					copy_to_iter(&buf_node->frame.voc_pkt,
+						     buf_node->frame.pktlen, buf);
 			} else {
 				size = sizeof(buf_node->frame.frm_hdr) +
 				       sizeof(buf_node->frame.pktlen) +
 				       buf_node->frame.pktlen;
 
-				ret = copy_to_user(buf,
-						   &buf_node->frame,
-						   size);
+				ret = size - copy_to_iter(&buf_node->frame,
+							  size, buf);
 			}
 			if (ret) {
 				pr_err("%s: Copy to user returned %d\n",
@@ -952,7 +951,7 @@ static int msm_pcm_capture_copy(struct snd_pcm_substream *substream,
 }
 static int msm_pcm_copy(struct snd_soc_component *component,
 	struct snd_pcm_substream *substream, int a,
-	 unsigned long hwoff, void __user *buf, unsigned long fbytes)
+	 unsigned long hwoff, struct iov_iter *buf, unsigned long fbytes)
 {
 	int ret = 0;
 
@@ -1640,7 +1639,7 @@ static struct snd_soc_component_driver msm_soc_component = {
 	.pcm_construct	= msm_asoc_pcm_new,
 	.probe		= msm_pcm_voip_probe,
 	.open			= msm_pcm_open,
-	.copy_user		= msm_pcm_copy,
+	.copy			= msm_pcm_copy,
 	.hw_params		= msm_pcm_hw_params,
 	.close		= msm_pcm_close,
 	.prepare		= msm_pcm_prepare,
@@ -1688,10 +1687,9 @@ done:
 	return rc;
 }
 
-static int msm_pcm_remove(struct platform_device *pdev)
+static void msm_pcm_remove(struct platform_device *pdev)
 {
 	snd_soc_unregister_component(&pdev->dev);
-	return 0;
 }
 
 static const struct of_device_id msm_voip_dt_match[] = {

@@ -23,7 +23,7 @@
 #include <dsp/msm_audio_ion.h>
 #include <soc/qcom/secure_buffer.h>
 #include <linux/of_reserved_mem.h>
-#include <linux/qcom_scm.h>
+#include <linux/firmware/qcom/qcom_scm.h>
 
 MODULE_IMPORT_NS(DMA_BUF);
 
@@ -933,7 +933,7 @@ exit:
 	return rc;
 }
 
-static int msm_audio_ion_remove(struct platform_device *pdev)
+static void msm_audio_ion_remove(struct platform_device *pdev)
 {
 	struct device *audio_cb_dev;
 
@@ -941,7 +941,6 @@ static int msm_audio_ion_remove(struct platform_device *pdev)
 
 	msm_audio_ion_data.smmu_enabled = 0;
 	msm_audio_ion_data.device_status = 0;
-	return 0;
 }
 
 static struct platform_driver msm_audio_ion_driver = {

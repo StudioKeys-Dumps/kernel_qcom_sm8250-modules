@@ -278,7 +278,7 @@ static int msm_pcm_loopback_get_session(struct snd_soc_pcm_runtime *rtd,
 		goto exit;
 	}
 
-	strlcpy(session_map[index].stream_name,
+	strscpy(session_map[index].stream_name,
 		rtd->dai_link->stream_name,
 		sizeof(session_map[index].stream_name));
 	dev_dbg(component->dev, "%s: stream %s index %d\n",
@@ -2410,7 +2410,7 @@ static int msm_pcm_probe(struct platform_device *pdev)
 				NULL, 0);
 }
 
-static int msm_pcm_remove(struct platform_device *pdev)
+static void msm_pcm_remove(struct platform_device *pdev)
 {
 	struct msm_pcm_pdata *pdata;
 	int i = 0;
@@ -2425,7 +2425,6 @@ static int msm_pcm_remove(struct platform_device *pdev)
 	}
 	kfree(pdata);
 	snd_soc_unregister_component(&pdev->dev);
-	return 0;
 }
 
 static const struct of_device_id msm_pcm_loopback_dt_match[] = {

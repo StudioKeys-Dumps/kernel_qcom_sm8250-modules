@@ -11,9 +11,6 @@
 #include <linux/of.h>
 #include <linux/clk.h>
 #include <linux/clk-provider.h>
-#ifndef CONFIG_ARCH_MDM9607
-#include "../../../drivers/clk/qcom/common.h"
-#endif
 #include <linux/pinctrl/consumer.h>
 #include <linux/platform_device.h>
 #include <bindings/qcom,audio-ext-clk.h>
@@ -601,11 +598,9 @@ static int audio_ref_clk_probe(struct platform_device *pdev)
 	return 0;
 }
 
-static int audio_ref_clk_remove(struct platform_device *pdev)
+static void audio_ref_clk_remove(struct platform_device *pdev)
 {
 	audio_put_pinctrl(pdev);
-
-	return 0;
 }
 
 static const struct of_device_id audio_ref_clk_match[] = {
