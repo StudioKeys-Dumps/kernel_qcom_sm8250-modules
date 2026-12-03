@@ -10,6 +10,7 @@
 #include <linux/clk.h>
 #include <linux/pm_runtime.h>
 #include <sound/soc.h>
+#include <asoc/soc-multi-ext.h>
 #include <sound/pcm.h>
 #include <sound/pcm_params.h>
 #include <sound/soc-dapm.h>

@@ -12,6 +12,7 @@
 #include <linux/kernel.h>
 #include <linux/component.h>
 #include <sound/soc.h>
+#include <asoc/soc-multi-ext.h>
 #include <sound/tlv.h>
 #include <soc/soundwire.h>
 #include <linux/regmap.h>
