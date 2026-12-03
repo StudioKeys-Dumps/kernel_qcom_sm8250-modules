@@ -1,12 +1,7 @@
-load("//build/bazel_common_rules/dist:dist.bzl", "copy_to_dist_dir")
-load("//build/kernel/kleaf:kernel.bzl", "ddk_module",
-                                        "ddk_submodule",
-                                        "kernel_uapi_headers_cc_library")
-def get_target_arch(target):
-    if target == "mdm9607":
-        return "arm"
-    else:
-        return "arm64"
+load(":repo_paths.bzl", "soc_label")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_module", "kernel_module_group")
+load("@rules_pkg//pkg:install.bzl", "pkg_install")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
 
 def _create_module_conditional_src_map(conditional_srcs):
     processed_conditional_srcs = {}
@@ -15,7 +10,7 @@ def _create_module_conditional_src_map(conditional_srcs):
         conditional_src = conditional_srcs[conditional_src_name]
 
         if type(conditional_src) == "list":
-            processed_conditional_srcs[conditional_src_name] = { True: conditional_src }
+            processed_conditional_srcs[conditional_src_name] = {True: conditional_src}
         else:
             processed_conditional_srcs[conditional_src_name] = conditional_src
 
@@ -55,20 +50,29 @@ def _combine_target_module_options(enabled_modules, config_options):
     return all_options | modules_options
 
 def _define_target_modules(target, variant, registry, modules, product = None, config_options = []):
-    dep_formatter = lambda s : s.replace("%t", target)\
-                                .replace("%v", variant)\
-                                .replace("%p", product if product else "")\
-                                .replace("%b", "{}_{}".format(target, variant))
+    dep_formatter = lambda s: s.replace("%t", target) \
+        .replace("%v", variant) \
+        .replace("%p", product if product else "") \
+        .replace("%b", "{}_{}".format(target, variant))
     rule_prefix = "{}_{}_{}".format(target, variant, product) if product else "{}_{}".format(target, variant)
     enabled_modules = _get_enabled_module_objs(registry, modules)
     options = _combine_target_module_options(enabled_modules, config_options)
-    arch = get_target_arch(target)
-    if arch == "arm":
-        headers = ["//msm-kernel:all_headers_arm"] + registry.hdrs
-    else:
-        headers = ["//msm-kernel:all_headers"] + registry.hdrs
-    submodule_rules = []
+    headers = ([
+        soc_label("all_headers"),
+        soc_label("{}_{}/drivers/firmware/qcom/qcom-scm".format(target, variant)),
+        soc_label("{}_{}/drivers/pinctrl/qcom/pinctrl-msm".format(target, variant)),
+        soc_label("{}_{}/drivers/soc/qcom/pdr_interface".format(target, variant)),
+        soc_label("{}_{}/drivers/remoteproc/rproc_qcom_common".format(target, variant)),
+        soc_label("{}_{}/drivers/base/regmap/qti-regmap-debugfs".format(target, variant)),
+        soc_label("{}_{}/drivers/power/supply/qti_battery_charger".format(target, variant)),
+        soc_label("{}_{}/drivers/soc/qcom/wcd_usbss_i2c".format(target, variant)),
+	    soc_label("{}_{}/drivers/soc/qcom/fsa4480_i2c".format(target, variant)),
+        soc_label("{}_{}/kernel/trace/qcom_ipc_logging".format(target, variant)),
+        soc_label("{}_{}/drivers/soc/qcom/socinfo".format(target, variant)),
+    ] + registry.hdrs)
+    kernel_build = soc_label("{}_{}_base_kernel".format(target, variant))
 
+    submodule_rules = []
     for module in enabled_modules:
         rule_name = "{}_{}".format(rule_prefix, module.name)
         srcs = _get_module_srcs(module, options)
@@ -77,8 +81,9 @@ def _define_target_modules(target, variant, registry, modules, product = None, c
         if not srcs:
             continue
 
-        ddk_submodule(
+        ddk_module(
             name = rule_name,
+            kernel_build = kernel_build,
             srcs = srcs,
             out = "{}.ko".format(module.name),
             deps = deps,
@@ -87,21 +92,22 @@ def _define_target_modules(target, variant, registry, modules, product = None, c
 
         submodule_rules.append(rule_name)
 
-    ddk_module(
+    kernel_module_group(
         name = "{}_modules".format(rule_prefix),
-        kernel_build = "//msm-kernel:{}_{}".format(target, variant),
-        deps = submodule_rules
+        srcs = submodule_rules
     )
 
-    copy_to_dist_dir(
+    pkg_files(
+        name = rule_prefix + "_dist_files",
+        srcs = submodule_rules,
+        visibility = ["//visibility:private"],
+        strip_prefix = strip_prefix.files_only(),
+    )
+
+    pkg_install(
         name = "{}_modules_dist".format(rule_prefix),
-        data = [":{}_modules".format(rule_prefix)],
-        dist_dir = "out/target/product/{}/dlkm/lib/modules/".format(target),
-        flat = True,
-        wipe_dist_dir = False,
-        allow_duplicate_filenames = False,
-        mode_overrides = {"**/*": "644"},
-        log = "info"
+        srcs = [":{}_dist_files".format(rule_prefix)],
+        destdir = "out/target/product/{}/dlkm/lib/modules/".format(target),
     )
 
 def create_module_registry(hdrs = []):
@@ -116,6 +122,7 @@ def create_module_registry(hdrs = []):
             config_option = config_option,
             deps = deps,
         )
+
     return struct(
         module_map = module_map,
         hdrs = hdrs,
@@ -127,25 +134,19 @@ def define_target_modules(target, variants, registry, modules, config_options = 
     for variant in variants:
         if products:
             for product in products:
-                _define_target_modules(target = target,
-                                       variant = variant,
-                                       registry = registry,
-                                       modules = modules,
-                                       product = product,
-                                       config_options = config_options)
+                _define_target_modules(
+                    target = target,
+                    variant = variant,
+                    registry = registry,
+                    modules = modules,
+                    product = product,
+                    config_options = config_options,
+                )
         else:
-            _define_target_modules(target = target,
-                                   variant = variant,
-                                   registry = registry,
-                                   modules = modules,
-                                   config_options = config_options)
-def _define_uapi_library(target):
-    """Define a cc_library for userspace programs to use
-
-    Args:
-      target: kernel_build target name (e.g. "kalama_gki")
-    """
-    kernel_uapi_headers_cc_library(
-        name = "{}_uapi_header_library".format(target),
-        kernel_build = ":{}".format(target),
-    )
+            _define_target_modules(
+                target = target,
+                variant = variant,
+                registry = registry,
+                modules = modules,
+                config_options = config_options,
+            )
