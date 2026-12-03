@@ -49,8 +49,12 @@ ddk_headers(
     hdrs = [":audio_common_headers",  ":audio_uapi_headers", ":audio_src_headers", ":audio_configs"]
 )
 
-load(":build/mdm9607.bzl", "define_mdm9607")
+load(":build/kona.bzl", "define_kona")
 
-define_mdm9607()
+define_kona()
 
-
+filegroup(
+    name = "dt_binding_headers",
+    srcs = glob(["include/bindings/**/*.h"], allow_empty = False),
+    visibility = ["//visibility:public"],
+)
