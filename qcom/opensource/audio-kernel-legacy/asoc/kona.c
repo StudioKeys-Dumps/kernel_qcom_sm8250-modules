@@ -7075,6 +7075,14 @@ static struct snd_soc_dai_link msm_kona_dai_links[
 			ARRAY_SIZE(msm_wcn_btfm_be_dai_links) +
 			ARRAY_SIZE(msm_tdm_be_dai_links)];
 
+static bool msm_cpu_dai_has_no_mi2s_lines(struct device_node *np)
+{
+	u32 lines;
+
+	return np && !of_property_read_u32(np, "qcom,msm-mi2s-lines", &lines) &&
+	       !lines;
+}
+
 static int msm_populate_dai_link_component_of_node(
 					struct snd_soc_card *card)
 {
@@ -7156,6 +7164,10 @@ static int msm_populate_dai_link_component_of_node(
 			dai_link[i].codecs->name = NULL;
 		}
 	}
+
+	for (i = 0; i < card->num_links; i++)
+		if (msm_cpu_dai_has_no_mi2s_lines(dai_link[i].cpus->of_node))
+			dai_link[i].ignore = 1;
 
 err:
 	return ret;
