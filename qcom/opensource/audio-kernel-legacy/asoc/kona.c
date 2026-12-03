@@ -28,6 +28,7 @@
 #include <soc/snd_event.h>
 #include <dsp/audio_notifier.h>
 #include <soc/swr-common.h>
+#include <soc/soundwire.h>
 #include <dsp/q6afe-v2.h>
 #include <dsp/q6core.h>
 #include "device_event.h"
@@ -7553,6 +7554,20 @@ err_hs_detect:
 	return ret;
 }
 
+static bool msm_of_node_has_component(struct device_node *np,
+				      const struct bus_type *bus)
+{
+	struct device *dev = bus_find_device_by_of_node(bus, np);
+	bool found;
+
+	if (!dev)
+		return false;
+
+	found = snd_soc_lookup_component(dev, NULL);
+	put_device(dev);
+	return found;
+}
+
 static int msm_init_aux_dev(struct platform_device *pdev,
 				struct snd_soc_card *card)
 {
@@ -7565,16 +7580,12 @@ static int msm_init_aux_dev(struct platform_device *pdev,
 	int i;
 	struct msm_wsa881x_dev_info *wsa881x_dev_info;
 	struct aux_codec_dev_info *aux_cdc_dev_info;
-	struct snd_soc_dai_link_component *dlc;
 	const char *auxdev_name_prefix[1];
 	char *dev_name_str = NULL;
 	int found = 0;
 	int codecs_found = 0;
 	int ret = 0;
 
-	dlc = devm_kcalloc(&pdev->dev, 1,
-			sizeof(struct snd_soc_dai_link_component),
-			GFP_KERNEL);
 	/* Get maximum WSA device count for this platform */
 	ret = of_property_read_u32(pdev->dev.of_node,
 				   "qcom,wsa-max-devs", &wsa_max_devs);
@@ -7659,9 +7670,7 @@ static int msm_init_aux_dev(struct platform_device *pdev,
 			ret = -EINVAL;
 			goto err;
 		}
-		dlc->of_node = wsa_of_node;
-		dlc->name = NULL;
-		if (snd_soc_find_dai_with_mutex(dlc)) {
+		if (msm_of_node_has_component(wsa_of_node, &soundwire_type)) {
 			/* WSA device registered with ALSA core */
 			wsa881x_dev_info[found].of_node = wsa_of_node;
 			wsa881x_dev_info[found].index = i;
@@ -7758,9 +7767,8 @@ codec_aux_dev:
 			ret = -EINVAL;
 			goto err;
 		}
-		dlc->of_node = aux_codec_of_node;
-		dlc->name = NULL;
-		if (snd_soc_find_dai_with_mutex(dlc)) {
+		if (msm_of_node_has_component(aux_codec_of_node,
+					      &platform_bus_type)) {
 			/* AUX codec registered with ALSA core */
 			aux_cdc_dev_info[codecs_found].of_node =
 						aux_codec_of_node;
