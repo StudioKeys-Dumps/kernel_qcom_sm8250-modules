@@ -14,6 +14,7 @@
 #include <dsp/q6afe-v2.h>
 #include <dsp/q6audio-v2.h>
 #include <dsp/q6common.h>
+#include <asoc/soc-multi-ext.h>
 
 #include "msm-qti-pp-config.h"
 #include "msm-pcm-routing-v2.h"

@@ -14,6 +14,7 @@
 #include <linux/of_device.h>
 #include <sound/core.h>
 #include <sound/soc.h>
+#include <asoc/soc-multi-ext.h>
 #include <sound/soc-dapm.h>
 #include <sound/pcm.h>
 #include <sound/initval.h>
