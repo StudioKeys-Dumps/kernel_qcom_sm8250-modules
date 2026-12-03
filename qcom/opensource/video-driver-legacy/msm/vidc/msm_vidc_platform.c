@@ -15,7 +15,7 @@
 #include <linux/types.h>
 #include <linux/version.h>
 #include <linux/io.h>
-#include <linux/of_fdt.h>
+#include <soc/qcom/of_common.h>
 #include "msm_vidc_internal.h"
 #include "msm_vidc_debug.h"
 
@@ -2099,7 +2099,6 @@ static const struct of_device_id msm_vidc_dt_match[] = {
 	{},
 };
 
-MODULE_DEVICE_TABLE(of, msm_vidc_dt_match);
 
 static int msm_vidc_read_efuse(
 		struct msm_vidc_platform_data *data, struct device *dev)
@@ -2142,16 +2141,34 @@ static int msm_vidc_read_efuse(
 	return 0;
 }
 
+static int msm_vidc_get_ddr_rank(u32 channel)
+{
+	char pname[] = "ddr_device_rank_ch ";
+	struct device_node *mem_node;
+	u32 rank;
+	int rc;
+
+	mem_node = of_find_node_by_path("/memory");
+	if (!mem_node)
+		return -ENOENT;
+
+	snprintf(pname, sizeof(pname), "ddr_device_rank_ch%u", channel);
+	rc = of_property_read_u32(mem_node, pname, &rank);
+	of_node_put(mem_node);
+
+	return rc ? -ENOENT : rank;
+}
+
 static int msm_vidc_read_rank(
 		struct msm_vidc_platform_data *data, struct device *dev)
 {
-	uint32_t num_ranks = 0;
+	int num_ranks = 0;
 	/*default channel is ch0 for bengal*/
 	uint32_t channel = 0;
 
 	/*default sku-version*/
 	data->sku_version = SKU_VERSION_0;
-	num_ranks = of_fdt_get_ddrrank(channel);
+	num_ranks = msm_vidc_get_ddr_rank(channel);
 
 	if (num_ranks == -ENOENT) {
 		d_vpr_e("Failed to get ddr rank of device\n");

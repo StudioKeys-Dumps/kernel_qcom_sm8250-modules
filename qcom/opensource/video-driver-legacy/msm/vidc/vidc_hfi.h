@@ -300,7 +300,7 @@ struct hfi_hybrid_hierp {
 struct hfi_uncompressed_plane_actual_constraints_info {
 	u32 buffer_type;
 	u32 num_planes;
-	struct hfi_uncompressed_plane_constraints rg_plane_format[1];
+	struct hfi_uncompressed_plane_constraints rg_plane_format[];
 };
 
 #define HFI_CMD_SYS_OX_START		\
@@ -832,8 +832,10 @@ struct hal_device_data {
 	int dev_count;
 };
 
+#define SMEM_IMAGE_VERSION_TABLE 469
+
 struct msm_vidc_fw {
-	void *cookie;
+	bool loaded;
 };
 
 int hfi_process_msg_packet(u32 device_id, struct vidc_hal_msg_pkt_hdr *msg_hdr,

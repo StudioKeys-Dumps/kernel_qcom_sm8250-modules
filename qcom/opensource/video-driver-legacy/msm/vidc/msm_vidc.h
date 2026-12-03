@@ -6,10 +6,11 @@
 #ifndef _MSM_VIDC_H_
 #define _MSM_VIDC_H_
 
+#include <linux/iosys-map.h>
 #include <linux/poll.h>
 #include <linux/videodev2.h>
 #include <linux/types.h>
-#include <linux/msm_ion.h>
+#include <media/v4l2_vidc_extensions.h>
 #include <media/msm_vidc_private.h>
 #include <media/msm_vidc_utils.h>
 
@@ -68,6 +69,7 @@ struct msm_smem {
 	int fd;
 	void *dma_buf;
 	void *kvaddr;
+	struct iosys_map dmabuf_map;
 	u32 device_addr;
 	dma_addr_t dma_handle;
 	unsigned int offset;
