@@ -952,7 +952,7 @@ struct hfi_cmd_session_set_property_packet {
 	u32 packet_type;
 	u32 sid;
 	u32 num_properties;
-	u32 rg_property_data[1];
+	u32 rg_property_data[];
 };
 
 struct hfi_cmd_session_set_buffers_packet {
