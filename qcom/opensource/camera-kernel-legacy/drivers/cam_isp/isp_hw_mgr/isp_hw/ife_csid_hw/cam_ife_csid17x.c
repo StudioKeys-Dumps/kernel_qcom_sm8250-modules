@@ -12,6 +12,7 @@
 #include "cam_ife_csid175_200.h"
 #include "cam_ife_csid480.h"
 #include "cam_ife_csid_dev.h"
+#include "camera_main.h"
 
 #define CAM_CSID_DRV_NAME                    "csid_17x"
 #define CAM_CSID_VERSION_V170                 0x10070000
@@ -80,17 +81,15 @@ static struct platform_driver cam_ife_csid17x_driver = {
 	},
 };
 
-static int __init cam_ife_csid17x_init_module(void)
+int cam_ife_csid17x_init_module(void)
 {
 	return platform_driver_register(&cam_ife_csid17x_driver);
 }
 
-static void __exit cam_ife_csid17x_exit_module(void)
+void cam_ife_csid17x_exit_module(void)
 {
 	platform_driver_unregister(&cam_ife_csid17x_driver);
 }
 
-module_init(cam_ife_csid17x_init_module);
-module_exit(cam_ife_csid17x_exit_module);
 MODULE_DESCRIPTION("CAM IFE_CSID17X driver");
 MODULE_LICENSE("GPL v2");

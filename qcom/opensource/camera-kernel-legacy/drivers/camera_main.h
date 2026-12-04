@@ -1,0 +1,75 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+
+#ifndef _CAMERA_MAIN_H_
+#define _CAMERA_MAIN_H_
+
+#include <linux/types.h>
+
+int cam_hw_cdm_init_module(void);
+void cam_hw_cdm_exit_module(void);
+int cam_cdm_intf_init_module(void);
+void cam_cdm_intf_exit_module(void);
+int cam_cpas_dev_init_module(void);
+void cam_cpas_dev_exit_module(void);
+int cam_custom_dev_init_module(void);
+void cam_custom_dev_exit_module(void);
+int cam_custom_csid_driver_init(void);
+void cam_custom_csid_driver_exit(void);
+int cam_custom_hw_sub_module_init(void);
+void cam_custom_hw_sub_module_exit(void);
+int cam_fd_dev_init_module(void);
+void cam_fd_dev_exit_module(void);
+int cam_fd_hw_init_module(void);
+void cam_fd_hw_exit_module(void);
+int cam_icp_init_module(void);
+void cam_icp_exit_module(void);
+int cam_a5_init_module(void);
+void cam_a5_exit_module(void);
+int cam_bps_init_module(void);
+void cam_bps_exit_module(void);
+int cam_ipe_init_module(void);
+void cam_ipe_exit_module(void);
+int cam_isp_dev_init_module(void);
+void cam_isp_dev_exit_module(void);
+int cam_ife_csid17x_init_module(void);
+void cam_ife_csid17x_exit_module(void);
+int cam_ife_csid_lite_init_module(void);
+void cam_ife_csid_lite_exit_module(void);
+int cam_vfe_init_module(void);
+void cam_vfe_exit_module(void);
+int cam_jpeg_dev_init_module(void);
+void cam_jpeg_dev_exit_module(void);
+int cam_jpeg_dma_init_module(void);
+void cam_jpeg_dma_exit_module(void);
+int cam_jpeg_enc_init_module(void);
+void cam_jpeg_enc_exit_module(void);
+int cam_lrme_dev_init_module(void);
+void cam_lrme_dev_exit_module(void);
+int cam_lrme_hw_init_module(void);
+void cam_lrme_hw_exit_module(void);
+int cam_req_mgr_init(void);
+int cam_req_mgr_late_init(void);
+void cam_req_mgr_exit(void);
+int cam_actuator_driver_init(void);
+void cam_actuator_driver_exit(void);
+int cam_cci_late_init(void);
+int cam_cci_init_module(void);
+void cam_cci_exit_module(void);
+int32_t cam_csiphy_init_module(void);
+void cam_csiphy_exit_module(void);
+int cam_eeprom_driver_init(void);
+void cam_eeprom_driver_exit(void);
+int32_t cam_flash_init_module(void);
+void cam_flash_exit_module(void);
+int cam_ois_driver_init(void);
+void cam_ois_driver_exit(void);
+int cam_res_mgr_init(void);
+void cam_res_mgr_exit(void);
+int cam_sensor_driver_init(void);
+void cam_sensor_driver_exit(void);
+int cam_smmu_init_module(void);
+void cam_smmu_exit_module(void);
+int cam_sync_init(void);
+void cam_sync_exit(void);
+
+#endif

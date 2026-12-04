@@ -16,6 +16,7 @@
 #ifdef CONFIG_MSM_GLOBAL_SYNX
 #include <synx_api.h>
 #endif
+#include "camera_main.h"
 struct sync_device *sync_dev;
 
 /*
@@ -1155,7 +1156,7 @@ static struct platform_driver cam_sync_driver = {
 	},
 };
 
-static int __init cam_sync_init(void)
+int cam_sync_init(void)
 {
 	int rc;
 
@@ -1171,13 +1172,11 @@ static int __init cam_sync_init(void)
 	return rc;
 }
 
-static void __exit cam_sync_exit(void)
+void cam_sync_exit(void)
 {
 	platform_driver_unregister(&cam_sync_driver);
 	platform_device_unregister(cam_sync_device);
 }
 
-module_init(cam_sync_init);
-module_exit(cam_sync_exit);
 MODULE_DESCRIPTION("Camera sync driver");
 MODULE_LICENSE("GPL v2");

@@ -15,6 +15,7 @@
 #include "cam_jpeg_dev.h"
 #include "cam_debug_util.h"
 #include "cam_smmu_api.h"
+#include "camera_main.h"
 
 #define CAM_JPEG_DEV_NAME "cam-jpeg"
 
@@ -185,17 +186,15 @@ static struct platform_driver jpeg_driver = {
 	},
 };
 
-static int __init cam_jpeg_dev_init_module(void)
+int cam_jpeg_dev_init_module(void)
 {
 	return platform_driver_register(&jpeg_driver);
 }
 
-static void __exit cam_jpeg_dev_exit_module(void)
+void cam_jpeg_dev_exit_module(void)
 {
 	platform_driver_unregister(&jpeg_driver);
 }
 
-module_init(cam_jpeg_dev_init_module);
-module_exit(cam_jpeg_dev_exit_module);
 MODULE_DESCRIPTION("MSM JPEG driver");
 MODULE_LICENSE("GPL v2");
