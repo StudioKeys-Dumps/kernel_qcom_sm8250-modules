@@ -132,6 +132,7 @@ int synx_create(s32 *synx_obj, const char *name)
 
 	return rc;
 }
+EXPORT_SYMBOL(synx_create);
 
 int synx_register_callback(s32 synx_obj,
 	void *userdata, synx_callback cb_func)
@@ -190,6 +191,7 @@ int synx_register_callback(s32 synx_obj,
 	synx_release_handle(row);
 	return 0;
 }
+EXPORT_SYMBOL(synx_register_callback);
 
 int synx_deregister_callback(s32 synx_obj,
 	synx_callback cb_func,
@@ -230,6 +232,7 @@ int synx_deregister_callback(s32 synx_obj,
 	synx_release_handle(row);
 	return 0;
 }
+EXPORT_SYMBOL(synx_deregister_callback);
 
 int synx_signal_core(struct synx_table_row *row, u32 status)
 {
@@ -395,6 +398,7 @@ int synx_signal(s32 synx_obj, u32 status)
 	synx_release_handle(row);
 	return rc;
 }
+EXPORT_SYMBOL(synx_signal);
 
 int synx_merge(s32 *synx_objs, u32 num_objs, s32 *synx_merged)
 {
@@ -463,6 +467,7 @@ free:
 		kfree(fences);
 	return rc;
 }
+EXPORT_SYMBOL(synx_merge);
 
 static void synx_remove_handle(struct kref *kref)
 {
@@ -553,6 +558,7 @@ int synx_release(s32 synx_obj)
 	synx_release_handle(row);
 	return rc;
 }
+EXPORT_SYMBOL(synx_release);
 
 int synx_wait(s32 synx_obj, u64 timeout_ms)
 {
@@ -596,6 +602,7 @@ int synx_wait(s32 synx_obj, u64 timeout_ms)
 
 	return 0;
 }
+EXPORT_SYMBOL(synx_wait);
 
 int synx_bind(s32 synx_obj, struct synx_external_desc external_sync)
 {
@@ -701,6 +708,7 @@ int synx_bind(s32 synx_obj, struct synx_external_desc external_sync)
 	pr_debug("Exit %s\n", __func__);
 	return rc;
 }
+EXPORT_SYMBOL(synx_bind);
 
 int synx_get_status(s32 synx_obj)
 {
@@ -719,6 +727,7 @@ int synx_get_status(s32 synx_obj)
 	synx_release_handle(row);
 	return rc;
 }
+EXPORT_SYMBOL(synx_get_status);
 
 int synx_addrefcount(s32 synx_obj, s32 count)
 {
@@ -770,6 +779,7 @@ int synx_addrefcount(s32 synx_obj, s32 count)
 	synx_release_handle(row);
 	return 0;
 }
+EXPORT_SYMBOL(synx_addrefcount);
 
 int synx_import(s32 synx_obj, u32 import_key, s32 *new_synx_obj)
 {
@@ -827,6 +837,7 @@ int synx_import(s32 synx_obj, u32 import_key, s32 *new_synx_obj)
 
 	return 0;
 }
+EXPORT_SYMBOL(synx_import);
 
 int synx_export(s32 synx_obj, u32 *import_key)
 {
@@ -872,6 +883,7 @@ int synx_export(s32 synx_obj, u32 *import_key)
 
 	return rc;
 }
+EXPORT_SYMBOL(synx_export);
 
 
 static int synx_handle_create(struct synx_private_ioctl_arg *k_ioctl)
@@ -1609,6 +1621,7 @@ int synx_initialize(struct synx_initialization_params *params)
 			params->name);
 	return 0;
 }
+EXPORT_SYMBOL(synx_initialize);
 
 int synx_uninitialize(void)
 {
@@ -1621,6 +1634,7 @@ int synx_uninitialize(void)
 
 	return 0;
 }
+EXPORT_SYMBOL(synx_uninitialize);
 
 int synx_register_ops(const struct synx_register_params *params)
 {
@@ -1642,7 +1656,7 @@ int synx_register_ops(const struct synx_register_params *params)
 		client_ops->valid = true;
 		memcpy(&client_ops->ops, &params->ops,
 			sizeof(client_ops->ops));
-		strlcpy(client_ops->name, params->name,
+		strscpy(client_ops->name, params->name,
 			sizeof(client_ops->name));
 		client_ops->type = params->type;
 		pr_info("registered bind ops for %s\n",
@@ -1657,6 +1671,7 @@ int synx_register_ops(const struct synx_register_params *params)
 
 	return rc;
 }
+EXPORT_SYMBOL(synx_register_ops);
 
 int synx_deregister_ops(const struct synx_register_params *params)
 {
@@ -1677,6 +1692,7 @@ int synx_deregister_ops(const struct synx_register_params *params)
 
 	return 0;
 }
+EXPORT_SYMBOL(synx_deregister_ops);
 
 static int __init synx_init(void)
 {
@@ -1712,7 +1728,7 @@ static int __init synx_init(void)
 		goto reg_fail;
 	}
 
-	synx_dev->class = class_create(THIS_MODULE, SYNX_DEVICE_NAME);
+	synx_dev->class = class_create(SYNX_DEVICE_NAME);
 	device_create(synx_dev->class, NULL, synx_dev->dev,
 		NULL, SYNX_DEVICE_NAME);
 
@@ -1751,7 +1767,7 @@ alloc_fail:
 	return rc;
 }
 
-device_initcall(synx_init);
+module_init(synx_init);
 
 MODULE_DESCRIPTION("Global Synx Driver");
 MODULE_LICENSE("GPL v2");
