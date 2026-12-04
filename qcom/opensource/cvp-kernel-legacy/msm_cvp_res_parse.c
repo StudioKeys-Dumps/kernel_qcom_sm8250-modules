@@ -3,27 +3,20 @@
  * Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
  */
 
-#include <asm/dma-iommu.h>
+#include <linux/dma-mapping.h>
 #include <linux/iommu.h>
 #include <linux/of.h>
+#include <linux/of_reserved_mem.h>
 #include <linux/slab.h>
 #include <linux/sort.h>
 #include "msm_cvp_debug.h"
 #include "msm_cvp_resources.h"
 #include "msm_cvp_res_parse.h"
-#include "soc/qcom/secure_buffer.h"
 
 enum clock_properties {
 	CLOCK_PROP_HAS_SCALING = 1 << 0,
 	CLOCK_PROP_HAS_MEM_RETENTION    = 1 << 1,
 };
-
-#define PERF_GOV "performance"
-
-static inline struct device *msm_iommu_get_ctx(const char *ctx_name)
-{
-	return NULL;
-}
 
 static size_t get_u32_array_num_elements(struct device_node *np,
 					char *name)
@@ -354,9 +347,27 @@ static int msm_cvp_load_allowed_clocks_table(
 	return 0;
 }
 
+static void msm_cvp_release_mem_cdsp(void *data)
+{
+	of_reserved_mem_device_release(data);
+}
+
 static int msm_cvp_populate_mem_cdsp(struct device *dev,
 		struct msm_cvp_platform_resources *res)
 {
+	int rc;
+
+	rc = of_reserved_mem_device_init(dev);
+	if (rc) {
+		dprintk(CVP_ERR, "Failed to init cdsp memory-region: %d\n",
+			rc);
+		return rc;
+	}
+
+	rc = devm_add_action_or_reset(dev, msm_cvp_release_mem_cdsp, dev);
+	if (rc)
+		return rc;
+
 	res->mem_cdsp.dev = dev;
 
 	return 0;
@@ -396,31 +407,6 @@ static int msm_cvp_populate_bus(struct device *dev,
 		goto err_bus;
 	}
 
-	rc = of_property_read_u32(dev->of_node, "qcom,bus-master",
-			&bus->master);
-	if (rc) {
-		dprintk(CVP_ERR, "'qcom,bus-master' not found in node\n");
-		goto err_bus;
-	}
-
-	rc = of_property_read_u32(dev->of_node, "qcom,bus-slave", &bus->slave);
-	if (rc) {
-		dprintk(CVP_ERR, "'qcom,bus-slave' not found in node\n");
-		goto err_bus;
-	}
-
-	rc = of_property_read_string(dev->of_node, "qcom,bus-governor",
-			&bus->governor);
-	if (rc) {
-		rc = 0;
-		dprintk(CVP_DBG,
-				"'qcom,bus-governor' not found, default to performance governor\n");
-		bus->governor = PERF_GOV;
-	}
-
-	if (!strcmp(bus->governor, PERF_GOV))
-		bus->is_prfm_gov_used = true;
-
 	rc = of_property_read_u32_array(dev->of_node, "qcom,bus-range-kbps",
 			range, ARRAY_SIZE(range));
 	if (rc) {
@@ -436,8 +422,8 @@ static int msm_cvp_populate_bus(struct device *dev,
 
 	buses->count++;
 	bus->dev = dev;
-	dprintk(CVP_DBG, "Found bus %s [%d->%d] with governor %s\n",
-			bus->name, bus->master, bus->slave, bus->governor);
+	dprintk(CVP_DBG, "Found bus %s range [%u %u] kBps\n",
+			bus->name, bus->range[0], bus->range[1]);
 err_bus:
 	return rc;
 }
@@ -516,7 +502,7 @@ static int msm_cvp_load_regulator_table(
 					"Failed to alloc memory for regulator name\n");
 			goto err_reg_name_alloc;
 		}
-		strlcpy(rinfo->name, domains_property->name,
+		strscpy(rinfo->name, domains_property->name,
 			(supply - domains_property->name) + 1);
 
 		rinfo->has_hw_power_collapse = of_property_read_bool(
@@ -736,8 +722,11 @@ int cvp_read_platform_resources_from_dt(
 	res->register_base = kres ? kres->start : -1;
 	res->register_size = kres ? (kres->end + 1 - kres->start) : -1;
 
-	kres = platform_get_resource(pdev, IORESOURCE_IRQ, 0);
-	res->irq = kres ? kres->start : -1;
+	rc = platform_get_irq(pdev, 0);
+	if (rc < 0)
+		return rc;
+	res->irq = rc;
+	rc = 0;
 
 	rc = msm_cvp_load_subcache_info(res);
 	if (rc)
@@ -809,7 +798,7 @@ static int msm_cvp_setup_context_bank(struct msm_cvp_platform_resources *res,
 		struct context_bank_info *cb, struct device *dev)
 {
 	int rc = 0;
-	struct bus_type *bus;
+	const struct bus_type *bus;
 
 	if (!dev || !cb || !res) {
 		dprintk(CVP_ERR,
@@ -833,8 +822,8 @@ static int msm_cvp_setup_context_bank(struct msm_cvp_platform_resources *res,
 	if (!dev->dma_parms)
 		dev->dma_parms =
 			devm_kzalloc(dev, sizeof(*dev->dma_parms), GFP_KERNEL);
-	dma_set_max_seg_size(dev, DMA_BIT_MASK(32));
-	dma_set_seg_boundary(dev, DMA_BIT_MASK(64));
+	dma_set_max_seg_size(dev, UINT_MAX);
+	dma_set_seg_boundary(dev, ULONG_MAX);
 
 	dprintk(CVP_DBG, "Attached %s and created mapping\n", dev_name(dev));
 	dprintk(CVP_DBG,
@@ -917,7 +906,7 @@ static int msm_cvp_populate_context_bank(struct device *dev,
 	}
 
 	dprintk(CVP_DBG, "%s: context bank has name %s\n", __func__, cb->name);
-	rc = of_property_read_u32_array(np, "qcom,iommu-dma-addr-pool",
+	rc = of_property_read_u32_array(np, "virtual-addr-pool",
 			(u32 *)&cb->addr_range, 2);
 	if (rc) {
 		dprintk(CVP_ERR,

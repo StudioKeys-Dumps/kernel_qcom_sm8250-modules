@@ -188,8 +188,10 @@ struct cvp_hal_session {
 	void *device;
 };
 
+#define SMEM_IMAGE_VERSION_TABLE 469
+
 struct msm_cvp_fw {
-	void *cookie;
+	bool loaded;
 };
 
 int cvp_hfi_process_msg_packet(u32 device_id,

@@ -25,7 +25,8 @@ enum smem_prop {
 	SMEM_CACHED = 0x2,
 	SMEM_SECURE = 0x4,
 	SMEM_ADSP = 0x8,
-	SMEM_NON_PIXEL = 0x10
+	SMEM_NON_PIXEL = 0x10,
+	SMEM_PIXEL = 0x20
 };
 
 /* NOTE: if you change this enum you MUST update the

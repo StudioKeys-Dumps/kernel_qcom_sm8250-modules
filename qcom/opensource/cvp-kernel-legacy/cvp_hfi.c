@@ -3,28 +3,26 @@
  * Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
  */
 
-#include <asm/dma-iommu.h>
 #include <asm/memory.h>
 #include <linux/clk/qcom.h>
-#include <linux/coresight-stm.h>
 #include <linux/delay.h>
-#include <linux/devfreq.h>
+#include <linux/firmware.h>
+#include <linux/firmware/qcom/qcom_scm.h>
 #include <linux/hash.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/iommu.h>
 #include <linux/iopoll.h>
 #include <linux/of.h>
+#include <linux/of_address.h>
 #include <linux/pm_qos.h>
 #include <linux/regulator/consumer.h>
 #include <linux/slab.h>
 #include <linux/workqueue.h>
 #include <linux/platform_device.h>
 #include <linux/soc/qcom/llcc-qcom.h>
-#include <soc/qcom/scm.h>
-#include <soc/qcom/socinfo.h>
+#include <linux/soc/qcom/mdt_loader.h>
 #include <linux/soc/qcom/smem.h>
-#include <soc/qcom/subsystem_restart.h>
 #include <linux/dma-mapping.h>
 #include <linux/reset.h>
 #include "hfi_packetization.h"
@@ -38,6 +36,7 @@
 #define REG_ADDR_OFFSET_BITMASK	0x000FFFFF
 #define QDSS_IOVA_START 0x80001000
 #define MIN_PAYLOAD_SIZE 3
+#define MAX_FIRMWARE_NAME_SIZE 128
 
 const struct msm_cvp_hfi_defs cvp_hfi_defs[] = {
 	{
@@ -246,7 +245,6 @@ struct cvp_tzbsp_memprot {
 	u32 cp_nonpixel_size;
 };
 
-#define TZBSP_PIL_SET_STATE 0xA
 #define TZBSP_CVP_PAS_ID    26
 
 /* Poll interval in uS */
@@ -1058,88 +1056,6 @@ static void __set_threshold_registers(struct iris_hfi_device *device)
 		dprintk(CVP_ERR, "Failed to restore threshold values\n");
 }
 
-#ifdef USE_DEVFREQ_SCALE_BUS
-static int __devfreq_target(struct device *devfreq_dev,
-		unsigned long *freq, u32 flags)
-{
-	int rc = 0;
-	uint64_t ab = 0;
-	struct bus_info *bus = NULL, *temp = NULL;
-	struct iris_hfi_device *device = dev_get_drvdata(devfreq_dev);
-
-	iris_hfi_for_each_bus(device, temp) {
-		if (temp->dev == devfreq_dev) {
-			bus = temp;
-			break;
-		}
-	}
-
-	if (!bus) {
-		rc = -EBADHANDLE;
-		goto err_unknown_device;
-	}
-
-	/*
-	 * Clamp for all non zero frequencies. This clamp is necessary to stop
-	 * devfreq driver from spamming - Couldn't update frequency - logs, if
-	 * the scaled ab value is not part of the frequency table.
-	 */
-	if (*freq)
-		*freq = clamp_t(typeof(*freq), *freq, bus->range[0],
-				bus->range[1]);
-
-	/* we expect governors to provide values in kBps form, convert to Bps */
-	ab = *freq * 1000;
-	rc = msm_bus_scale_update_bw(bus->client, ab, 0);
-		dprintk(CVP_ERR, "Failed voting bus %s to ab %llu\n: %d",
-				bus->name, ab, rc);
-		goto err_unknown_device;
-	}
-
-	dprintk(CVP_PROF, "Voting bus %s to ab %llu\n", bus->name, ab);
-
-	return 0;
-err_unknown_device:
-	return rc;
-}
-
-static int __devfreq_get_status(struct device *devfreq_dev,
-		struct devfreq_dev_status *stat)
-{
-	int rc = 0;
-	struct bus_info *bus = NULL, *temp = NULL;
-	struct iris_hfi_device *device = dev_get_drvdata(devfreq_dev);
-
-	iris_hfi_for_each_bus(device, temp) {
-		if (temp->dev == devfreq_dev) {
-			bus = temp;
-			break;
-		}
-	}
-
-	if (!bus) {
-		rc = -EBADHANDLE;
-		goto err_unknown_device;
-	}
-
-	*stat = (struct devfreq_dev_status) {
-		.private_data = &device->bus_vote,
-		/*
-		 * Put in dummy place holder values for upstream govs, our
-		 * custom gov only needs .private_data.  We should fill this in
-		 * properly if we can actually measure busy_time accurately
-		 * (which we can't at the moment)
-		 */
-		.total_time = 1,
-		.busy_time = 1,
-		.current_frequency = 0,
-	};
-
-err_unknown_device:
-	return rc;
-}
-#endif
-
 static int __unvote_buses(struct iris_hfi_device *device)
 {
 	int rc = 0;
@@ -1150,17 +1066,7 @@ static int __unvote_buses(struct iris_hfi_device *device)
 	device->bus_vote.data_count = 0;
 
 	iris_hfi_for_each_bus(device, bus) {
-#ifdef USE_DEVFREQ_SCALE_BUS
-		unsigned long zero = 0;
-
-		if (!bus->is_prfm_gov_used)
-			rc = devfreq_suspend_device(bus->devfreq);
-		else
-			rc = __devfreq_target(bus->dev, &zero, 0);
-#else
-		rc = msm_bus_scale_update_bw(bus->client, 0, 0);
-#endif
-
+		rc = icc_set_bw(bus->path, 0, 0);
 		if (rc) {
 			dprintk(CVP_ERR,
 			"%s: Failed unvoting bus\n", __func__);
@@ -1201,26 +1107,12 @@ no_data_count:
 
 	iris_hfi_for_each_bus(device, bus) {
 		if (bus) {
-#ifdef USE_DEVFREQ_SCALE_BUS
-			if (bus->devfreq) {
-				if (!bus->is_prfm_gov_used) {
-					rc = devfreq_resume_device(
-						bus->devfreq);
-					if (rc)
-						goto err_no_mem;
-				} else {
-					bus->devfreq->nb.notifier_call(
-						&bus->devfreq->nb, 0, NULL);
-				}
-			}
-#else
-			rc = msm_bus_scale_update_bw(bus->client,
-				bus->range[1], 0);
+			rc = icc_set_bw(bus->path,
+				kBps_to_icc(bus->range[1]), 0);
 			if (rc)
 				dprintk(CVP_ERR,
-				"Failed voting bus %s to ab %u\n",
-				bus->name, bus->range[1]*1000);
-#endif
+				"Failed voting bus %s to ab %u kBps\n",
+				bus->name, bus->range[1]);
 		}
 	}
 
@@ -1305,31 +1197,16 @@ err_create_pkt:
 
 static int __tzbsp_set_cvp_state(enum tzbsp_subsys_state state)
 {
-	int tzbsp_rsp = 0;
-	int rc = 0;
-	struct scm_desc desc = {0};
+	int rc;
 
-	desc.args[0] = state;
-	desc.args[1] = TZBSP_CVP_PAS_ID;
-	desc.arginfo = SCM_ARGS(2);
-
-	rc = scm_call2(SCM_SIP_FNID(SCM_SVC_BOOT,
-			TZBSP_PIL_SET_STATE), &desc);
-	tzbsp_rsp = desc.ret[0];
-
+	rc = qcom_scm_set_remote_state(state, TZBSP_CVP_PAS_ID);
 	if (rc) {
-		dprintk(CVP_ERR, "Failed scm_call %d\n", rc);
+		dprintk(CVP_ERR, "Failed to set cvp core state %d: %d\n",
+			state, rc);
 		return rc;
 	}
 
-	dprintk(CVP_DBG, "Set state %d, resp %d\n", state, tzbsp_rsp);
-	if (tzbsp_rsp) {
-		dprintk(CVP_ERR,
-			"Failed to set cvp core state to suspend: %d\n",
-			tzbsp_rsp);
-		return -EINVAL;
-	}
-
+	dprintk(CVP_DBG, "Set state %d\n", state);
 	return 0;
 }
 
@@ -1776,7 +1653,7 @@ static int __interface_dsp_queues_init(struct iris_hfi_device *dev)
 			dev->dsp_iface_q_table.align_virtual_addr;
 	q_tbl_hdr->qtbl_version = 0;
 	q_tbl_hdr->device_addr = (void *)dev;
-	strlcpy(q_tbl_hdr->name, "msm_v4l2_cvp", sizeof(q_tbl_hdr->name));
+	strscpy(q_tbl_hdr->name, "msm_v4l2_cvp", sizeof(q_tbl_hdr->name));
 	q_tbl_hdr->qtbl_size = CVP_IFACEQ_TABLE_SIZE;
 	q_tbl_hdr->qtbl_qhdr0_offset =
 				sizeof(struct cvp_hfi_queue_table_header);
@@ -1891,7 +1768,7 @@ static int __get_qdss_iommu_virtual_addr(struct iris_hfi_device *dev,
 			rc = iommu_map(domain, iova,
 					qdss_addr_tbl[i].start,
 					qdss_addr_tbl[i].size,
-					IOMMU_READ | IOMMU_WRITE);
+					IOMMU_READ | IOMMU_WRITE, GFP_KERNEL);
 
 			if (rc) {
 				dprintk(CVP_ERR,
@@ -2025,7 +1902,7 @@ static int __interface_queues_init(struct iris_hfi_device *dev)
 			dev->iface_q_table.align_virtual_addr;
 	q_tbl_hdr->qtbl_version = 0;
 	q_tbl_hdr->device_addr = (void *)dev;
-	strlcpy(q_tbl_hdr->name, "msm_v4l2_cvp", sizeof(q_tbl_hdr->name));
+	strscpy(q_tbl_hdr->name, "msm_v4l2_cvp", sizeof(q_tbl_hdr->name));
 	q_tbl_hdr->qtbl_size = CVP_IFACEQ_TABLE_SIZE;
 	q_tbl_hdr->qtbl_qhdr0_offset =
 				sizeof(struct cvp_hfi_queue_table_header);
@@ -2296,14 +2173,9 @@ static int iris_hfi_core_init(void *device)
 	__set_ubwc_config(device);
 	__sys_set_idle_indicator(device, true);
 
-	if (dev->res->pm_qos_latency_us) {
-#ifdef CONFIG_SMP
-		dev->qos.type = PM_QOS_REQ_AFFINE_IRQ;
-		dev->qos.irq = dev->cvp_hal_data->irq;
-#endif
-		pm_qos_add_request(&dev->qos, PM_QOS_CPU_DMA_LATENCY,
+	if (dev->res->pm_qos_latency_us)
+		cpu_latency_qos_add_request(&dev->qos,
 				dev->res->pm_qos_latency_us);
-	}
 
 	rc = __dsp_send_hfi_queue(device);
 	if (rc)
@@ -2337,8 +2209,8 @@ static int iris_hfi_core_release(void *dev)
 	mutex_lock(&device->lock);
 	dprintk(CVP_WARN, "Core releasing\n");
 	if (device->res->pm_qos_latency_us &&
-		pm_qos_request_active(&device->qos))
-		pm_qos_remove_request(&device->qos);
+		cpu_latency_qos_request_active(&device->qos))
+		cpu_latency_qos_remove_request(&device->qos);
 
 	__resume(device);
 	__set_state(device, IRIS_STATE_DEINIT);
@@ -3074,7 +2946,6 @@ static struct cvp_hal_session *__get_session(struct iris_hfi_device *device,
 
 #define _INVALID_MSG_ "Unrecognized MSG (%#x) session (%pK), discarding\n"
 #define _INVALID_STATE_ "Ignore responses from %d to %d invalid state\n"
-#define _DEVFREQ_FAIL_ "Failed to add devfreq device bus %s governor %s: %d\n"
 
 static void process_system_msg(struct msm_cvp_cb_info *info,
 		struct iris_hfi_device *device,
@@ -3420,7 +3291,7 @@ static int __init_regs_and_interrupts(struct iris_hfi_device *device,
 
 	hal->irq = res->irq;
 	hal->firmware_base = res->firmware_base;
-	hal->register_base = devm_ioremap_nocache(&res->pdev->dev,
+	hal->register_base = devm_ioremap(&res->pdev->dev,
 			res->register_base, res->register_size);
 	hal->register_size = res->register_size;
 	if (!hal->register_base) {
@@ -3568,13 +3439,13 @@ static inline void __disable_unprepare_clks(struct iris_hfi_device *device)
 	iris_hfi_for_each_clock_reverse(device, cl) {
 		dprintk(CVP_DBG, "Clock: %s disable and unprepare\n",
 				cl->name);
-		rc = clk_set_flags(cl->clk, CLKFLAG_NORETAIN_PERIPH);
+		rc = qcom_clk_set_flags(cl->clk, CLKFLAG_NORETAIN_PERIPH);
 		if (rc) {
 			dprintk(CVP_WARN,
 				"Failed set flag NORETAIN_PERIPH %s\n",
 					cl->name);
 		}
-		rc = clk_set_flags(cl->clk, CLKFLAG_NORETAIN_MEM);
+		rc = qcom_clk_set_flags(cl->clk, CLKFLAG_NORETAIN_MEM);
 		if (rc) {
 			dprintk(CVP_WARN,
 				"Failed set flag NORETAIN_MEM %s\n",
@@ -3638,13 +3509,13 @@ static inline int __prepare_enable_clks(struct iris_hfi_device *device)
 		if (cl->has_scaling)
 			clk_set_rate(cl->clk, clk_round_rate(cl->clk, 0));
 
-		rc = clk_set_flags(cl->clk, CLKFLAG_RETAIN_PERIPH);
+		rc = qcom_clk_set_flags(cl->clk, CLKFLAG_RETAIN_PERIPH);
 		if (rc) {
 			dprintk(CVP_WARN,
 				"Failed set flag RETAIN_PERIPH %s\n",
 					cl->name);
 		}
-		rc = clk_set_flags(cl->clk, CLKFLAG_RETAIN_MEM);
+		rc = qcom_clk_set_flags(cl->clk, CLKFLAG_RETAIN_MEM);
 		if (rc) {
 			dprintk(CVP_WARN,
 				"Failed set flag RETAIN_MEM %s\n",
@@ -3684,14 +3555,10 @@ static void __deinit_bus(struct iris_hfi_device *device)
 	device->bus_vote = CVP_DEFAULT_BUS_VOTE;
 
 	iris_hfi_for_each_bus_reverse(device, bus) {
-#ifdef USE_DEVFREQ_SCALE_BUS
-		devfreq_remove_device(bus->devfreq);
-		bus->devfreq = NULL;
-#endif
 		dev_set_drvdata(bus->dev, NULL);
 
-		msm_bus_scale_unregister(bus->client);
-		bus->client = NULL;
+		icc_put(bus->path);
+		bus->path = NULL;
 	}
 }
 
@@ -3704,26 +3571,6 @@ static int __init_bus(struct iris_hfi_device *device)
 		return -EINVAL;
 
 	iris_hfi_for_each_bus(device, bus) {
-#ifdef USE_DEVFREQ_SCALE_BUS
-		struct devfreq_dev_profile profile = {
-			.initial_freq = 0,
-			.polling_ms = INT_MAX,
-			.freq_table = NULL,
-			.max_state = 0,
-			.target = __devfreq_target,
-			.get_dev_status = __devfreq_get_status,
-			.exit = NULL,
-		};
-
-		if (!strcmp(bus->governor, "msm-cvp-llcc")) {
-			if (msm_cvp_syscache_disable) {
-				dprintk(CVP_DBG,
-					 "Skipping LLC bus init %s: %s\n",
-				bus->name, bus->governor);
-				continue;
-			}
-		}
-#endif
 		/*
 		 * This is stupid, but there's no other easy way to ahold
 		 * of struct bus_info in iris_hfi_devfreq_*()
@@ -3732,34 +3579,14 @@ static int __init_bus(struct iris_hfi_device *device)
 				dev_name(bus->dev));
 		dev_set_drvdata(bus->dev, device);
 
-		bus->client = msm_bus_scale_register(bus->master, bus->slave,
-				bus->name, false);
-		if (IS_ERR_OR_NULL(bus->client)) {
-			rc = PTR_ERR(bus->client) ?: -EBADHANDLE;
+		bus->path = of_icc_get(bus->dev, NULL);
+		if (IS_ERR_OR_NULL(bus->path)) {
+			rc = PTR_ERR(bus->path) ?: -EBADHANDLE;
 			dprintk(CVP_ERR, "Failed to register bus %s: %d\n",
 					bus->name, rc);
-			bus->client = NULL;
+			bus->path = NULL;
 			goto err_add_dev;
 		}
-
-#ifdef USE_DEVFREQ_SCALE_BUS
-		bus->devfreq_prof = profile;
-		bus->devfreq = devfreq_add_device(bus->dev,
-				&bus->devfreq_prof, bus->governor, NULL);
-		if (IS_ERR_OR_NULL(bus->devfreq)) {
-			rc = PTR_ERR(bus->devfreq) ?: -EBADHANDLE;
-			dprintk(CVP_ERR, _DEVFREQ_FAIL_,
-				bus->name, bus->governor, rc);
-			bus->devfreq = NULL;
-			goto err_add_dev;
-		}
-
-		/*
-		 * Devfreq starts monitoring immediately, since we are just
-		 * initializing stuff at this point, force it to suspend
-		 */
-		devfreq_suspend_device(bus->devfreq);
-#endif
 	}
 
 	return 0;
@@ -3937,33 +3764,22 @@ static void __deinit_resources(struct iris_hfi_device *device)
 
 static int __protect_cp_mem(struct iris_hfi_device *device)
 {
-	struct cvp_tzbsp_memprot memprot;
-	unsigned int resp = 0;
-	int rc = 0;
+	struct cvp_tzbsp_memprot memprot = {0};
 	struct context_bank_info *cb;
-	struct scm_desc desc = {0};
 
 	if (!device)
 		return -EINVAL;
 
-	memprot.cp_start = 0x0;
-	memprot.cp_size = 0x0;
-	memprot.cp_nonpixel_start = 0x0;
-	memprot.cp_nonpixel_size = 0x0;
-
 	list_for_each_entry(cb, &device->res->context_banks, list) {
 		if (!strcmp(cb->name, "cvp_hlos")) {
-			desc.args[1] = memprot.cp_size =
-				cb->addr_range.start;
+			memprot.cp_size = cb->addr_range.start;
 			dprintk(CVP_DBG, "%s memprot.cp_size: %#x\n",
 				__func__, memprot.cp_size);
 		}
 
 		if (!strcmp(cb->name, "cvp_sec_nonpixel")) {
-			desc.args[2] = memprot.cp_nonpixel_start =
-				cb->addr_range.start;
-			desc.args[3] = memprot.cp_nonpixel_size =
-				cb->addr_range.size;
+			memprot.cp_nonpixel_start = cb->addr_range.start;
+			memprot.cp_nonpixel_size = cb->addr_range.size;
 			dprintk(CVP_DBG,
 				"%s memprot.cp_nonpixel_start: %#x size: %#x\n",
 				__func__, memprot.cp_nonpixel_start,
@@ -3971,16 +3787,7 @@ static int __protect_cp_mem(struct iris_hfi_device *device)
 		}
 	}
 
-	desc.arginfo = SCM_ARGS(4);
-	rc = 0;
-	resp = desc.ret[0];
-
-	if (rc) {
-		dprintk(CVP_ERR, "Failed to protect memory(%d) response: %d\n",
-				rc, resp);
-	}
-
-	return rc;
+	return 0;
 }
 
 static int __disable_regulator(struct regulator_info *rinfo,
@@ -4418,8 +4225,8 @@ static inline int __suspend(struct iris_hfi_device *device)
 	dprintk(CVP_PROF, "Entering suspend\n");
 
 	if (device->res->pm_qos_latency_us &&
-		pm_qos_request_active(&device->qos))
-		pm_qos_remove_request(&device->qos);
+		cpu_latency_qos_request_active(&device->qos))
+		cpu_latency_qos_remove_request(&device->qos);
 
 	rc = __tzbsp_set_cvp_state(TZ_SUBSYS_STATE_SUSPEND);
 	if (rc) {
@@ -4581,14 +4388,9 @@ static inline int __resume(struct iris_hfi_device *device)
 	 */
 	__set_threshold_registers(device);
 
-	if (device->res->pm_qos_latency_us) {
-#ifdef CONFIG_SMP
-		device->qos.type = PM_QOS_REQ_AFFINE_IRQ;
-		device->qos.irq = device->cvp_hal_data->irq;
-#endif
-		pm_qos_add_request(&device->qos, PM_QOS_CPU_DMA_LATENCY,
+	if (device->res->pm_qos_latency_us)
+		cpu_latency_qos_add_request(&device->qos,
 				device->res->pm_qos_latency_us);
-	}
 
 	__sys_set_debug(device, msm_cvp_fw_debug);
 
@@ -4610,6 +4412,82 @@ err_set_cvp_state:
 	call_iris_op(device, power_off, device);
 err_iris_power_on:
 	dprintk(CVP_ERR, "Failed to resume from power collapse\n");
+	return rc;
+}
+
+static int __load_fw_to_memory(struct iris_hfi_device *device)
+{
+	struct device *dev = &device->res->pdev->dev;
+	const struct firmware *firmware = NULL;
+	char firmware_name[MAX_FIRMWARE_NAME_SIZE];
+	struct device_node *node;
+	struct resource res;
+	size_t res_size;
+	ssize_t fw_size;
+	void *virt;
+	int rc;
+
+	if (!device->res->fw_name || !*device->res->fw_name)
+		return -EINVAL;
+
+	scnprintf(firmware_name, sizeof(firmware_name), "%s.mdt",
+		device->res->fw_name);
+
+	node = of_parse_phandle(dev->of_node, "memory-region", 0);
+	if (!node) {
+		dprintk(CVP_ERR, "%s: no memory-region for firmware\n",
+			__func__);
+		return -EINVAL;
+	}
+
+	rc = of_address_to_resource(node, 0, &res);
+	of_node_put(node);
+	if (rc) {
+		dprintk(CVP_ERR, "%s: invalid memory-region: %d\n",
+			__func__, rc);
+		return rc;
+	}
+	res_size = resource_size(&res);
+
+	rc = request_firmware(&firmware, firmware_name, dev);
+	if (rc) {
+		dprintk(CVP_ERR, "%s: failed to request %s: %d\n",
+			__func__, firmware_name, rc);
+		return rc;
+	}
+
+	fw_size = qcom_mdt_get_size(firmware);
+	if (fw_size < 0 || res_size < (size_t)fw_size) {
+		dprintk(CVP_ERR, "%s: fw size %zd exceeds region size %zu\n",
+			__func__, fw_size, res_size);
+		rc = -EINVAL;
+		goto release_fw;
+	}
+
+	virt = memremap(res.start, res_size, MEMREMAP_WC);
+	if (!virt) {
+		dprintk(CVP_ERR, "%s: failed to map firmware region %pa\n",
+			__func__, &res.start);
+		rc = -ENOMEM;
+		goto release_fw;
+	}
+
+	rc = qcom_mdt_load(dev, firmware, firmware_name, TZBSP_CVP_PAS_ID,
+			virt, res.start, res_size, NULL);
+	memunmap(virt);
+	if (rc) {
+		dprintk(CVP_ERR, "%s: failed to load %s: %d\n",
+			__func__, firmware_name, rc);
+		goto release_fw;
+	}
+
+	rc = qcom_scm_pas_auth_and_reset(TZBSP_CVP_PAS_ID);
+	if (rc)
+		dprintk(CVP_ERR, "%s: failed to authenticate %s: %d\n",
+			__func__, firmware_name, rc);
+
+release_fw:
+	release_firmware(firmware);
 	return rc;
 }
 
@@ -4639,16 +4517,14 @@ static int __load_fw(struct iris_hfi_device *device)
 
 	if ((!device->res->use_non_secure_pil && !device->res->firmware_base)
 			|| device->res->use_non_secure_pil) {
-		if (!device->resources.fw.cookie)
-			device->resources.fw.cookie =
-				subsystem_get_with_fwname("cvpss",
-				device->res->fw_name);
-
-		if (IS_ERR_OR_NULL(device->resources.fw.cookie)) {
-			dprintk(CVP_ERR, "Failed to download firmware\n");
-			device->resources.fw.cookie = NULL;
-			rc = -ENOMEM;
-			goto fail_load_fw;
+		if (!device->resources.fw.loaded) {
+			rc = __load_fw_to_memory(device);
+			if (rc) {
+				dprintk(CVP_ERR,
+					"Failed to download firmware\n");
+				goto fail_load_fw;
+			}
+			device->resources.fw.loaded = true;
 		}
 	}
 
@@ -4662,9 +4538,9 @@ static int __load_fw(struct iris_hfi_device *device)
 	trace_msm_v4l2_cvp_fw_load_end("msm_v4l2_cvp cvp fw load end");
 	return rc;
 fail_protect_mem:
-	if (device->resources.fw.cookie)
-		subsystem_put(device->resources.fw.cookie);
-	device->resources.fw.cookie = NULL;
+	if (device->resources.fw.loaded)
+		qcom_scm_pas_shutdown(TZBSP_CVP_PAS_ID);
+	device->resources.fw.loaded = false;
 fail_load_fw:
 	call_iris_op(device, power_off, device);
 fail_iris_power_on:
@@ -4677,17 +4553,21 @@ fail_init_res:
 
 static void __unload_fw(struct iris_hfi_device *device)
 {
-	if (!device->resources.fw.cookie)
+	int rc;
+
+	if (!device->resources.fw.loaded)
 		return;
 
 	cancel_delayed_work(&iris_hfi_pm_work);
 	if (device->state != IRIS_STATE_DEINIT)
 		flush_workqueue(device->iris_pm_workq);
 
-	subsystem_put(device->resources.fw.cookie);
+	rc = qcom_scm_pas_shutdown(TZBSP_CVP_PAS_ID);
+	if (rc)
+		dprintk(CVP_ERR, "Firmware unload failed: %d\n", rc);
 	__interface_queues_release(device);
 	call_iris_op(device, power_off, device);
-	device->resources.fw.cookie = NULL;
+	device->resources.fw.loaded = false;
 	__deinit_resources(device);
 
 	dprintk(CVP_WARN, "Firmware unloaded\n");

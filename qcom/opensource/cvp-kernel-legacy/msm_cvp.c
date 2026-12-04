@@ -25,7 +25,7 @@ void print_internal_buffer(u32 tag, const char *str,
 		dprintk(tag,
 		"%s: %x : idx %2d fd %d off %d %s size %d flags %#x iova %#x",
 		str, hash32_ptr(inst->session), cbuf->buf.index, cbuf->buf.fd,
-		cbuf->buf.offset, cbuf->smem.dma_buf->buf_name, cbuf->buf.size,
+		cbuf->buf.offset, cbuf->smem.dma_buf->exp_name, cbuf->buf.size,
 		cbuf->buf.flags, cbuf->smem.device_addr);
 	} else {
 		dprintk(tag,
@@ -438,7 +438,7 @@ static int msm_cvp_map_buf_user_persist(struct msm_cvp_inst *inst,
 
 	dprintk(CVP_DBG,
 	"%s: %x : fd %d %s size %d", "map persist", hash32_ptr(inst->session),
-	cbuf->smem.fd, cbuf->smem.dma_buf->buf_name, cbuf->smem.size);
+	cbuf->smem.fd, cbuf->smem.dma_buf->exp_name, cbuf->smem.size);
 	return rc;
 
 exit:
@@ -1009,7 +1009,7 @@ static int msm_cvp_thread_fence_run(void *data)
 
 	if (!data) {
 		dprintk(CVP_ERR, "%s Wrong input data %pK\n", __func__, data);
-		do_exit(-EINVAL);
+		return -EINVAL;
 	}
 
 	fence_thread_data = data;
@@ -1312,7 +1312,7 @@ exit:
 	kmem_cache_free(cvp_driver->fence_data_cache, fence_thread_data);
 	inst->cur_cmd_type = 0;
 	cvp_put_inst(inst);
-	do_exit(rc);
+	return rc;
 }
 
 static int msm_cvp_session_process_hfi_fence(
@@ -1330,7 +1330,7 @@ static int msm_cvp_session_process_hfi_fence(
 	unsigned int max_buf_num;
 	struct msm_cvp_fence_thread_data *fence_thread_data;
 
-	dprintk(CVP_DBG, "%s: Enter inst = %#x", __func__, inst);
+	dprintk(CVP_DBG, "%s: Enter inst = %pK", __func__, inst);
 
 	if (!inst || !inst->core || !arg || !inst->core->device) {
 		dprintk(CVP_ERR, "%s: invalid params\n", __func__);
@@ -1490,6 +1490,7 @@ static void aggregate_power_update(struct msm_cvp_core *core,
 			i = 1;
 		}
 		dprintk(CVP_PROF, "pwrUpdate %pK fdu %u od %u mpu %u ica %u\n",
+			inst,
 			inst->prop.fdu_cycles,
 			inst->prop.od_cycles,
 			inst->prop.mpu_cycles,
@@ -1668,16 +1669,16 @@ static int adjust_bw_freqs(void)
 	min_bw = max_bw/10;
 
 	aggregate_power_request(core, &nrt_pwr, &rt_pwr, cvp_max_rate);
-	dprintk(CVP_DBG, "PwrReq nrt %u %u rt %u %u\n",
+	dprintk(CVP_DBG, "PwrReq nrt %lu %lu rt %lu %lu\n",
 		nrt_pwr.core_sum, nrt_pwr.op_core_sum,
 		rt_pwr.core_sum, rt_pwr.op_core_sum);
 	aggregate_power_update(core, &nrt_pwr, &rt_pwr, cvp_max_rate);
-	dprintk(CVP_DBG, "PwrUpdate nrt %u %u rt %u %u\n",
+	dprintk(CVP_DBG, "PwrUpdate nrt %lu %lu rt %lu %lu\n",
 		nrt_pwr.core_sum, nrt_pwr.op_core_sum,
 		rt_pwr.core_sum, rt_pwr.op_core_sum);
 
 	if (rt_pwr.core_sum > cvp_max_rate) {
-		dprintk(CVP_WARN, "%s clk vote out of range %lld\n",
+		dprintk(CVP_WARN, "%s clk vote out of range %lu\n",
 			__func__, rt_pwr.core_sum);
 		return -ENOTSUPP;
 	}
@@ -1704,7 +1705,7 @@ static int adjust_bw_freqs(void)
 	bw_sum = (bw_sum > max_bw) ? max_bw : bw_sum;
 	bw_sum = (bw_sum < min_bw) ? min_bw : bw_sum;
 
-	dprintk(CVP_PROF, "%s %lld %lld\n", __func__,
+	dprintk(CVP_PROF, "%s %lu %lu\n", __func__,
 		core_sum, bw_sum);
 	if (!cl->has_scaling) {
 		dprintk(CVP_ERR, "Cannot scale CVP clock\n");
@@ -1712,9 +1713,9 @@ static int adjust_bw_freqs(void)
 	}
 
 	mutex_unlock(&core->lock);
-	rc = msm_bus_scale_update_bw(bus->client, bw_sum, 0);
+	rc = icc_set_bw(bus->path, kBps_to_icc(bw_sum), 0);
 	if (rc) {
-		dprintk(CVP_ERR, "Failed voting bus %s to ab %u\n",
+		dprintk(CVP_ERR, "Failed voting bus %s to ab %lu\n",
 			bus->name, bw_sum);
 		goto exit;
 	}
@@ -1722,7 +1723,7 @@ static int adjust_bw_freqs(void)
 	rc = call_hfi_op(hdev, scale_clocks, hdev->hfi_device_data, core_sum);
 	if (rc)
 		dprintk(CVP_ERR,
-			"Failed to set clock rate %u %s: %d %s\n",
+			"Failed to set clock rate %lu %s: %d %s\n",
 			core_sum, cl->name, rc, __func__);
 
 exit:
@@ -1782,7 +1783,8 @@ static int msm_cvp_request_power(struct msm_cvp_inst *inst,
 	rc = adjust_bw_freqs();
 	if (rc) {
 		memset(&inst->power, 0x0, sizeof(inst->power));
-		dprintk(CVP_ERR, "Instance %pK power request out of range\n");
+		dprintk(CVP_ERR, "Instance %pK power request out of range\n",
+			inst);
 	}
 
 	mutex_unlock(&core->lock);
@@ -2002,6 +2004,7 @@ static int msm_cvp_session_ctrl(struct msm_cvp_inst *inst,
 		break;
 	case SESSION_CREATE:
 		rc = msm_cvp_session_create(inst);
+		break;
 	case SESSION_DELETE:
 		break;
 	case SESSION_INFO:
@@ -2345,7 +2348,7 @@ int msm_cvp_session_deinit(struct msm_cvp_inst *inst)
 				"remove from frame list",
 				hash32_ptr(inst->session),
 				buf->fd, buf->offset, buf->size,
-				buf->dbuf->buf_name);
+				buf->dbuf->exp_name);
 
 			list_del(&frame_buf->list);
 			kmem_cache_free(cvp_driver->frame_buf_cache,

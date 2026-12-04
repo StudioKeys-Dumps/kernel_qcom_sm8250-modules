@@ -5,7 +5,8 @@
 #include <linux/module.h>
 #include <linux/rpmsg.h>
 #include <linux/of_platform.h>
-#include <linux/of_fdt.h>
+#include <linux/scatterlist.h>
+#include <soc/qcom/of_common.h>
 #include <soc/qcom/secure_buffer.h>
 #include "cvp_core_hfi.h"
 #include "msm_cvp_dsp.h"
@@ -91,6 +92,24 @@ bail:
 	return err;
 }
 
+static int cvp_dsp_hyp_assign(u64 addr, u64 size, u32 *src_vms,
+	int src_nelems, int *dest_vms, int *dest_perms, int dest_nelems)
+{
+	struct sg_table table;
+	int rc;
+
+	rc = sg_alloc_table(&table, 1, GFP_KERNEL);
+	if (rc)
+		return rc;
+
+	sg_set_page(table.sgl, phys_to_page(addr), size, 0);
+	rc = hyp_assign_table(&table, src_vms, src_nelems, dest_vms,
+			dest_perms, dest_nelems);
+	sg_free_table(&table);
+
+	return rc;
+}
+
 static void __reset_queue_hdr_defaults(struct cvp_hfi_queue_header *q_hdr)
 {
 	q_hdr->qhdr_status = 0x1;
@@ -138,7 +157,7 @@ void msm_cvp_cdsp_ssr_handler(struct work_struct *work)
 			dev->dsp_iface_q_table.align_virtual_addr;
 	q_tbl_hdr->qtbl_version = 0;
 	q_tbl_hdr->device_addr = (void *)dev;
-	strlcpy(q_tbl_hdr->name, "msm_v4l2_cvp", sizeof(q_tbl_hdr->name));
+	strscpy(q_tbl_hdr->name, "msm_v4l2_cvp", sizeof(q_tbl_hdr->name));
 	q_tbl_hdr->qtbl_size = CVP_IFACEQ_TABLE_SIZE;
 	q_tbl_hdr->qtbl_qhdr0_offset =
 				sizeof(struct cvp_hfi_queue_table_header);
@@ -188,14 +207,16 @@ static int cvp_dsp_rpmsg_probe(struct rpmsg_device *rpdev)
 	uint32_t cdsp_state, cvp_shutdown;
 	uint64_t msg_ptr;
 	uint32_t msg_ptr_len;
-	int srcVM[DEST_VM_NUM] = {VMID_HLOS, VMID_CDSP_Q6};
+	u32 srcVM[DEST_VM_NUM] = {VMID_HLOS, VMID_CDSP_Q6};
 	int destVM[SRC_VM_NUM] = {VMID_HLOS};
 	int destVMperm[SRC_VM_NUM] = { PERM_READ | PERM_WRITE | PERM_EXEC };
+	const char *edge = NULL;
 
-	if (strcmp(rpdev->dev.parent->of_node->name, "cdsp")) {
+	of_property_read_string(rpdev->dev.parent->of_node, "label", &edge);
+	if (!edge || strcmp(edge, "cdsp")) {
 		dprintk(CVP_ERR,
-			"%s: Failed to probe rpmsg device.Node name:%s\n",
-			__func__, rpdev->dev.parent->of_node->name);
+			"%s: Failed to probe rpmsg device. Edge label:%s\n",
+			__func__, edge ? edge : "none");
 		err = -EINVAL;
 		goto bail;
 	}
@@ -208,7 +229,7 @@ static int cvp_dsp_rpmsg_probe(struct rpmsg_device *rpdev)
 	mutex_unlock(&me->smd_mutex);
 
 	if (cdsp_state == STATUS_SSR && cvp_shutdown == STATUS_OK) {
-		err = hyp_assign_phys((uint64_t)msg_ptr,
+		err = cvp_dsp_hyp_assign((uint64_t)msg_ptr,
 			msg_ptr_len, srcVM, DEST_VM_NUM, destVM,
 			destVMperm, SRC_VM_NUM);
 		if (err) {
@@ -292,7 +313,7 @@ int cvp_dsp_send_cmd_hfi_queue(phys_addr_t *phys_addr,
 	struct msm_cvp_core *core;
 	struct cvp_dsp_cmd_msg local_cmd_msg;
 	struct cvp_dsp_apps *me = &gfa_cv;
-	int srcVM[SRC_VM_NUM] = {VMID_HLOS};
+	u32 srcVM[SRC_VM_NUM] = {VMID_HLOS};
 	int destVM[DEST_VM_NUM] = {VMID_HLOS, VMID_CDSP_Q6};
 	int destVMperm[DEST_VM_NUM] = { PERM_READ | PERM_WRITE | PERM_EXEC,
 		PERM_READ | PERM_WRITE | PERM_EXEC };
@@ -319,7 +340,7 @@ int cvp_dsp_send_cmd_hfi_queue(phys_addr_t *phys_addr,
 		"%s: address of buffer, PA=0x%pK  size_buff=%d ddr_type=%d\n",
 		__func__, phys_addr, size_in_bytes, local_cmd_msg.ddr_type);
 
-	err = hyp_assign_phys((uint64_t)local_cmd_msg.msg_ptr,
+	err = cvp_dsp_hyp_assign((uint64_t)local_cmd_msg.msg_ptr,
 		local_cmd_msg.msg_ptr_len, srcVM, SRC_VM_NUM, destVM,
 		destVMperm, DEST_VM_NUM);
 	if (err) {
@@ -422,7 +443,7 @@ int cvp_dsp_shutdown(uint32_t session_flag)
 	struct cvp_dsp_apps *me = &gfa_cv;
 	int err, local_cmd_msg_rsp, timeout;
 	struct cvp_dsp_cmd_msg local_cmd_msg;
-	int srcVM[DEST_VM_NUM] = {VMID_HLOS, VMID_CDSP_Q6};
+	u32 srcVM[DEST_VM_NUM] = {VMID_HLOS, VMID_CDSP_Q6};
 	int destVM[SRC_VM_NUM] = {VMID_HLOS};
 	int destVMperm[SRC_VM_NUM] = { PERM_READ | PERM_WRITE | PERM_EXEC };
 
@@ -448,7 +469,7 @@ int cvp_dsp_shutdown(uint32_t session_flag)
 	mutex_unlock(&me->smd_mutex);
 	local_cmd_msg_rsp = cmd_msg_rsp.ret_val;
 	if (local_cmd_msg_rsp == 0) {
-		err = hyp_assign_phys((uint64_t)local_cmd_msg.msg_ptr,
+		err = cvp_dsp_hyp_assign((uint64_t)local_cmd_msg.msg_ptr,
 			local_cmd_msg.msg_ptr_len, srcVM, DEST_VM_NUM,
 			destVM,	destVMperm, SRC_VM_NUM);
 		if (err) {
@@ -577,7 +598,7 @@ static struct rpmsg_driver cvp_dsp_rpmsg_client = {
 	},
 };
 
-static int __init cvp_dsp_device_init(void)
+int __init cvp_dsp_device_init(void)
 {
 	struct cvp_dsp_apps *me = &gfa_cv;
 	int err;
@@ -608,7 +629,7 @@ register_bail:
 	return err;
 }
 
-static void __exit cvp_dsp_device_exit(void)
+void __exit cvp_dsp_device_exit(void)
 {
 	struct cvp_dsp_apps *me = &gfa_cv;
 
@@ -620,8 +641,3 @@ static void __exit cvp_dsp_device_exit(void)
 	if (me->rpmsg_register == 1)
 		unregister_rpmsg_driver(&cvp_dsp_rpmsg_client);
 }
-
-late_initcall(cvp_dsp_device_init);
-module_exit(cvp_dsp_device_exit);
-
-MODULE_LICENSE("GPL v2");

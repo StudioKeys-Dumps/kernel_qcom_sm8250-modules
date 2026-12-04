@@ -13,8 +13,6 @@
 #include <linux/completion.h>
 #include <linux/wait.h>
 #include <linux/workqueue.h>
-#include <linux/msm-bus.h>
-#include <linux/msm-bus-board.h>
 #include <linux/kref.h>
 #include <linux/cdev.h>
 #include <linux/slab.h>
@@ -384,7 +382,7 @@ int msm_cvp_smem_free(struct msm_cvp_smem *smem);
 
 struct context_bank_info *msm_cvp_smem_get_context_bank(u32 session_type,
 	bool is_secure, struct msm_cvp_platform_resources *res,
-	unsigned long ion_flags);
+	u32 smem_flags);
 int msm_cvp_smem_map_dma_buf(struct msm_cvp_inst *inst,
 				struct msm_cvp_smem *smem);
 int msm_cvp_smem_unmap_dma_buf(struct msm_cvp_inst *inst,
