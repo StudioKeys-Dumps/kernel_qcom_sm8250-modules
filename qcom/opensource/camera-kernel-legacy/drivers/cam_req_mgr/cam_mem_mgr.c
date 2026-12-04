@@ -901,6 +901,12 @@ static void cam_mem_mgr_unmap_active_buf(int idx)
 		region = CAM_SMMU_REGION_IO;
 
 	cam_mem_util_unmap_hw_va(idx, region, CAM_SMMU_MAPPING_USER);
+
+	if (tbl.bufq[idx].kmdvaddr) {
+		cam_mem_util_unmap_cpu_va(tbl.bufq[idx].dma_buf,
+			tbl.bufq[idx].kmdvaddr);
+		tbl.bufq[idx].kmdvaddr = 0;
+	}
 }
 
 static int cam_mem_mgr_cleanup_table(void)
