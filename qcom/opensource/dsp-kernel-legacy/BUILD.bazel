@@ -1,43 +1,25 @@
-# Bazel file for fastrpc
-# Three modules to be exported - frpc-adsprpc,
-# cdsp-loader and frpc-trusted
-
 package(
     default_visibility = [
         "//visibility:public",
     ],
 )
 
-load(":define_modules.bzl", "define_modules")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
 
-define_modules("pineapple", "consolidate")
+ddk_headers(
+    name = "dsp_headers",
+    hdrs = glob([
+        "dsp/*.h",
+        "include/linux/*.h",
+        "include/uapi/*.h",
+    ]),
+    includes = [
+        "dsp",
+        "include/linux",
+        "include/uapi",
+    ],
+)
 
-define_modules("pineapple", "gki")
+load(":build/kona.bzl", "define_kona")
 
-define_modules("blair", "consolidate")
-
-define_modules("blair", "gki")
-
-define_modules("holi", "consolidate")
-
-define_modules("holi", "gki")
-
-define_modules("cliffs", "consolidate")
-
-define_modules("cliffs", "gki")
-
-define_modules("pitti", "consolidate")
-
-define_modules("pitti", "gki")
-
-define_modules("volcano", "consolidate")
-
-define_modules("volcano", "gki")
-
-define_modules("anorak", "consolidate")
-
-define_modules("anorak", "gki")
-
-define_modules("neo-la", "consolidate")
-
-define_modules("neo-la", "gki")
+define_kona()
