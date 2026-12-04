@@ -22,7 +22,6 @@
 static struct cam_jpeg_dma_device_hw_info cam_jpeg_dma_hw_info = {
 	.reserved = 0,
 };
-EXPORT_SYMBOL(cam_jpeg_dma_hw_info);
 
 static int cam_jpeg_dma_register_cpas(struct cam_hw_soc_info *soc_info,
 	struct cam_jpeg_dma_device_core_info *core_info,
@@ -61,7 +60,7 @@ static int cam_jpeg_dma_unregister_cpas(
 	return rc;
 }
 
-static int cam_jpeg_dma_remove(struct platform_device *pdev)
+static void cam_jpeg_dma_remove(struct platform_device *pdev)
 {
 	struct cam_hw_info *jpeg_dma_dev = NULL;
 	struct cam_hw_intf *jpeg_dma_dev_intf = NULL;
@@ -71,7 +70,7 @@ static int cam_jpeg_dma_remove(struct platform_device *pdev)
 	jpeg_dma_dev_intf = platform_get_drvdata(pdev);
 	if (!jpeg_dma_dev_intf) {
 		CAM_ERR(CAM_JPEG, "error No data in pdev");
-		return -EINVAL;
+		return;
 	}
 
 	jpeg_dma_dev = jpeg_dma_dev_intf->hw_priv;
@@ -105,7 +104,6 @@ deinit_soc:
 
 free_jpeg_hw_intf:
 	kfree(jpeg_dma_dev_intf);
-	return rc;
 }
 
 static int cam_jpeg_dma_probe(struct platform_device *pdev)

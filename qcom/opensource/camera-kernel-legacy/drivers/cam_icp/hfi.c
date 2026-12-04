@@ -275,7 +275,7 @@ int hfi_cmd_ubwc_config(uint32_t *ubwc_cfg, bool disable_ubwc_comp)
 	struct hfi_cmd_prop *dbg_prop;
 	uint32_t size = 0;
 
-	size = sizeof(struct hfi_cmd_prop) +
+	size = struct_size_t(struct hfi_cmd_prop, prop_data, 1) +
 		sizeof(struct hfi_cmd_ubwc_cfg);
 
 	CAM_DBG(CAM_HFI,
@@ -312,7 +312,7 @@ int hfi_cmd_ubwc_config_ext(uint32_t *ubwc_ipe_cfg,
 	struct hfi_cmd_prop *dbg_prop;
 	uint32_t size = 0;
 
-	size = sizeof(struct hfi_cmd_prop) +
+	size = struct_size_t(struct hfi_cmd_prop, prop_data, 1) +
 		sizeof(struct hfi_cmd_ubwc_cfg_ext);
 
 	CAM_DBG(CAM_HFI,
@@ -347,7 +347,7 @@ int hfi_enable_ipe_bps_pc(bool enable, uint32_t core_info)
 	struct hfi_cmd_prop *dbg_prop;
 	uint32_t size = 0;
 
-	size = sizeof(struct hfi_cmd_prop) +
+	size = struct_size_t(struct hfi_cmd_prop, prop_data, 1) +
 		sizeof(struct hfi_ipe_bps_pc);
 
 	prop = kzalloc(size, GFP_KERNEL);
@@ -386,7 +386,7 @@ int hfi_set_debug_level(u64 a5_dbg_type, uint32_t lvl)
 	if (lvl > val)
 		return -EINVAL;
 
-	size = sizeof(struct hfi_cmd_prop) +
+	size = struct_size_t(struct hfi_cmd_prop, prop_data, 1) +
 		sizeof(struct hfi_debug);
 
 	prop = kzalloc(size, GFP_KERNEL);
@@ -415,7 +415,7 @@ int hfi_set_fw_dump_level(uint32_t lvl)
 
 	CAM_DBG(CAM_HFI, "fw dump ENTER");
 
-	size = sizeof(struct hfi_cmd_prop) + sizeof(lvl);
+	size = struct_size_t(struct hfi_cmd_prop, prop_data, 1) + sizeof(lvl);
 	prop = kzalloc(size, GFP_KERNEL);
 	if (!prop)
 		return -ENOMEM;
@@ -465,14 +465,14 @@ void hfi_send_system_cmd(uint32_t type, uint64_t data, uint32_t size)
 	}
 		break;
 	case HFI_CMD_SYS_SET_PROPERTY: {
-		struct hfi_cmd_prop prop;
+		DEFINE_RAW_FLEX(struct hfi_cmd_prop, prop, prop_data, 1);
 
 		if ((uint32_t)data == (uint32_t)HFI_PROP_SYS_DEBUG_CFG) {
-			prop.size = sizeof(struct hfi_cmd_prop);
-			prop.pkt_type = type;
-			prop.num_prop = 1;
-			prop.prop_data[0] = HFI_PROP_SYS_DEBUG_CFG;
-			hfi_write_cmd(&prop);
+			prop->size = struct_size(prop, prop_data, 1);
+			prop->pkt_type = type;
+			prop->num_prop = 1;
+			prop->prop_data[0] = HFI_PROP_SYS_DEBUG_CFG;
+			hfi_write_cmd(prop);
 		}
 	}
 		break;
@@ -679,7 +679,7 @@ int cam_hfi_resume(struct hfi_mem_info *hfi_mem,
 	cam_io_w_mb((uint32_t)hfi_mem->io_mem2.len,
 		icp_base + HFI_REG_IO2_REGION_SIZE);
 
-	CAM_INFO(CAM_HFI, "Resume IO1 : [0x%x 0x%x] IO2 [0x%x 0x%x]",
+	CAM_INFO(CAM_HFI, "Resume IO1 : [0x%x 0x%llx] IO2 [0x%x 0x%llx]",
 		hfi_mem->io_mem.iova, hfi_mem->io_mem.len,
 		hfi_mem->io_mem2.iova, hfi_mem->io_mem2.len);
 
@@ -878,7 +878,7 @@ int cam_hfi_init(uint8_t event_driven_mode, struct hfi_mem_info *hfi_mem,
 	cam_io_w_mb((uint32_t)hfi_mem->io_mem2.len,
 		icp_base + HFI_REG_IO2_REGION_SIZE);
 
-	CAM_INFO(CAM_HFI, "Init IO1 : [0x%x 0x%x] IO2 [0x%x 0x%x]",
+	CAM_INFO(CAM_HFI, "Init IO1 : [0x%x 0x%llx] IO2 [0x%x 0x%llx]",
 		hfi_mem->io_mem.iova, hfi_mem->io_mem.len,
 		hfi_mem->io_mem2.iova, hfi_mem->io_mem2.len);
 
@@ -952,7 +952,7 @@ void cam_hfi_deinit(void __iomem *icp_base)
 	g_hfi->cmd_q_state = false;
 	g_hfi->msg_q_state = false;
 
-	kzfree(g_hfi);
+	kfree_sensitive(g_hfi);
 	g_hfi = NULL;
 
 err:

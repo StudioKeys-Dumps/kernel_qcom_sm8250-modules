@@ -8,7 +8,7 @@
 #include <linux/string.h>
 #include <linux/uaccess.h>
 #include <linux/debugfs.h>
-#include <soc/qcom/scm.h>
+#include <linux/firmware/qcom/qcom_scm.h>
 #include <uapi/media/cam_isp.h>
 #include "cam_smmu_api.h"
 #include "cam_req_mgr_workq.h"
@@ -28,8 +28,6 @@
 #define CAM_IFE_HW_ENTRIES_MAX  20
 #define CAM_IFE_HW_CONFIG_WAIT_MAX_TRY  3
 
-#define TZ_SVC_SMMU_PROGRAM 0x15
-#define TZ_SAFE_SYSCALL_ID  0x3
 #define CAM_IFE_SAFE_DISABLE 0
 #define CAM_IFE_SAFE_ENABLE 1
 #define SMMU_SE_IFE 0
@@ -182,7 +180,6 @@ static int cam_ife_mgr_handle_reg_dump(struct cam_ife_hw_mgr_ctx *ctx,
 static int cam_ife_notify_safe_lut_scm(bool safe_trigger)
 {
 	uint32_t camera_hw_version, rc = 0;
-	struct scm_desc desc = {0};
 
 	rc = cam_cpas_get_cpas_hw_version(&camera_hw_version);
 	if (!rc) {
@@ -192,13 +189,9 @@ static int cam_ife_notify_safe_lut_scm(bool safe_trigger)
 		case CAM_CPAS_TITAN_170_V110:
 		case CAM_CPAS_TITAN_175_V100:
 
-			desc.arginfo = SCM_ARGS(2, SCM_VAL, SCM_VAL);
-			desc.args[0] = SMMU_SE_IFE;
-			desc.args[1] = safe_trigger;
-
 			CAM_DBG(CAM_ISP, "Safe scm call %d", safe_trigger);
-			if (scm_call2(SCM_SIP_FNID(TZ_SVC_SMMU_PROGRAM,
-					TZ_SAFE_SYSCALL_ID), &desc)) {
+			if (qcom_scm_smmu_notify_secure_lut(SMMU_SE_IFE,
+					safe_trigger)) {
 				CAM_ERR(CAM_ISP,
 					"scm call to Enable Safe failed");
 				rc = -EINVAL;
@@ -2354,7 +2347,7 @@ static int cam_ife_hw_mgr_acquire_res_ife_bus_rd(
 	}
 
 	if (j == CAM_IFE_HW_NUM_MAX || !vfe_acquire.vfe_bus_rd.rsrc_node) {
-		CAM_ERR(CAM_ISP, "Failed to acquire BUS RD for LEFT", i);
+		CAM_ERR(CAM_ISP, "Failed to acquire BUS RD for LEFT");
 		goto put_res;
 	}
 
@@ -2542,7 +2535,8 @@ static int cam_ife_mgr_acquire_hw_for_offline_ctx(
 
 	if ((!ipp_count && !lcr_count) || !ife_rd_count) {
 		CAM_ERR(CAM_ISP,
-			"Invalid %d BUS RD %d PIX %d LCR ports for FE ctx");
+			"Invalid %d BUS RD %d PIX %d LCR ports for FE ctx",
+			ife_rd_count, ipp_count, lcr_count);
 		return -EINVAL;
 	}
 
@@ -3123,7 +3117,7 @@ static int cam_ife_mgr_acquire_hw(void *hw_mgr_priv, void *acquire_hw_args)
 	acquire_args->valid_acquired_hw =
 		acquire_hw_info->num_inputs;
 
-	getnstimeofday64(&ife_ctx->ts);
+	ktime_get_real_ts64(&ife_ctx->ts);
 	cam_ife_hw_mgr_print_acquire_info(ife_ctx, total_pix_port,
 		total_pd_port, total_rdi_port, rc);
 
@@ -5907,7 +5901,7 @@ static int cam_isp_packet_generic_blob_handler(void *user_data,
 
 		if (blob_size < sizeof(struct cam_isp_csid_qcfa_config)) {
 			CAM_ERR(CAM_ISP,
-				"Invalid qcfa blob size %u expected %u",
+				"Invalid qcfa blob size %u expected %zu",
 				blob_size,
 				sizeof(struct cam_isp_csid_qcfa_config));
 			return -EINVAL;
@@ -5960,7 +5954,7 @@ static int cam_isp_packet_generic_blob_handler(void *user_data,
 		struct cam_isp_vfe_out_config *vfe_out_config;
 
 		if (blob_size < sizeof(struct cam_isp_vfe_out_config)) {
-			CAM_ERR(CAM_ISP, "Invalid blob size %u",
+			CAM_ERR(CAM_ISP, "Invalid blob size %u expected %zu",
 				blob_size,
 				sizeof(struct cam_isp_vfe_out_config));
 			return -EINVAL;
@@ -5971,7 +5965,7 @@ static int cam_isp_packet_generic_blob_handler(void *user_data,
 		if (vfe_out_config->num_ports > CAM_IFE_HW_OUT_RES_MAX ||
 			vfe_out_config->num_ports == 0) {
 			CAM_ERR(CAM_ISP,
-				"Invalid num_ports:%u in vfe out config",
+				"Invalid num_ports:%u in vfe out config, max %u",
 				vfe_out_config->num_ports,
 				CAM_IFE_HW_OUT_RES_MAX);
 			return -EINVAL;
@@ -6011,7 +6005,7 @@ static int cam_isp_packet_generic_blob_handler(void *user_data,
 
 		if (blob_size < sizeof(struct cam_isp_csid_epd_config)) {
 			CAM_ERR(CAM_ISP,
-				"Invalid epd config blob size %u expected %u",
+				"Invalid epd config blob size %u expected %zu",
 				blob_size,
 				sizeof(struct cam_isp_csid_epd_config));
 			return -EINVAL;
@@ -6027,7 +6021,7 @@ static int cam_isp_packet_generic_blob_handler(void *user_data,
 		struct cam_isp_sensor_config *csid_dim_config;
 
 		if (blob_size < sizeof(struct cam_isp_sensor_config)) {
-			CAM_ERR(CAM_ISP, "Invalid blob size %zu expected %zu",
+			CAM_ERR(CAM_ISP, "Invalid blob size %u expected %zu",
 				blob_size,
 				sizeof(struct cam_isp_sensor_config));
 			return -EINVAL;
@@ -6616,7 +6610,7 @@ static int cam_ife_mgr_user_dump_hw(
 		true);
 	if (rc) {
 		CAM_ERR(CAM_ISP,
-			"Dump failed req: %lld handle %u offset %u",
+			"Dump failed req: %lld handle %u offset %zu",
 			dump_args->request_id,
 			dump_args->buf_handle,
 			dump_args->offset);
@@ -6747,7 +6741,7 @@ static inline void cam_ife_hw_mgr_get_offline_sof_timestamp(
 {
 	struct timespec64                     ts;
 
-	get_monotonic_boottime64(&ts);
+	ktime_get_boottime_ts64(&ts);
 	*timestamp = (uint64_t)((ts.tv_sec * 1000000000) + ts.tv_nsec);
 	*boot_time = *timestamp;
 }
@@ -7779,61 +7773,46 @@ static int cam_ife_hw_mgr_debug_register(void)
 		return -ENOMEM;
 	}
 
-	if (!debugfs_create_file("ife_csid_debug",
+	if (IS_ERR(debugfs_create_file("ife_csid_debug",
 		0644,
 		g_ife_hw_mgr.debug_cfg.dentry, NULL,
-		&cam_ife_csid_debug)) {
+		&cam_ife_csid_debug))) {
 		CAM_ERR(CAM_ISP, "failed to create cam_ife_csid_debug");
 		goto err;
 	}
 
-	if (!debugfs_create_u32("enable_recovery",
+	debugfs_create_u32("enable_recovery",
 		0644,
 		g_ife_hw_mgr.debug_cfg.dentry,
-		&g_ife_hw_mgr.debug_cfg.enable_recovery)) {
-		CAM_ERR(CAM_ISP, "failed to create enable_recovery");
-		goto err;
-	}
+		&g_ife_hw_mgr.debug_cfg.enable_recovery);
 
-	if (!debugfs_create_u32("enable_csid_recovery",
+	debugfs_create_u32("enable_csid_recovery",
 		0644,
 		g_ife_hw_mgr.debug_cfg.dentry,
-		&g_ife_hw_mgr.debug_cfg.enable_csid_recovery)) {
-		CAM_ERR(CAM_ISP, "failed to create enable_csid_recovery");
-		goto err;
-	}
+		&g_ife_hw_mgr.debug_cfg.enable_csid_recovery);
 
-	if (!debugfs_create_bool("enable_req_dump",
+	debugfs_create_bool("enable_req_dump",
 		0644,
 		g_ife_hw_mgr.debug_cfg.dentry,
-		&g_ife_hw_mgr.debug_cfg.enable_req_dump)) {
-		CAM_ERR(CAM_ISP, "failed to create enable_req_dump");
-		goto err;
-	}
+		&g_ife_hw_mgr.debug_cfg.enable_req_dump);
 
-	if (!debugfs_create_file("ife_camif_debug",
+	if (IS_ERR(debugfs_create_file("ife_camif_debug",
 		0644,
 		g_ife_hw_mgr.debug_cfg.dentry, NULL,
-		&cam_ife_camif_debug)) {
+		&cam_ife_camif_debug))) {
 		CAM_ERR(CAM_ISP, "failed to create cam_ife_camif_debug");
 		goto err;
 	}
 
-	if (!debugfs_create_bool("per_req_reg_dump",
+	debugfs_create_bool("per_req_reg_dump",
 		0644,
 		g_ife_hw_mgr.debug_cfg.dentry,
-		&g_ife_hw_mgr.debug_cfg.per_req_reg_dump)) {
-		CAM_ERR(CAM_ISP, "failed to create per_req_reg_dump entry");
-		goto err;
-	}
+		&g_ife_hw_mgr.debug_cfg.per_req_reg_dump);
 
-	if (!debugfs_create_bool("disable_ubwc_comp",
+	debugfs_create_bool("disable_ubwc_comp",
 		0644,
 		g_ife_hw_mgr.debug_cfg.dentry,
-		&g_ife_hw_mgr.debug_cfg.disable_ubwc_comp)) {
-		CAM_ERR(CAM_ISP, "failed to create disable_ubwc_comp entry");
-		goto err;
-	}
+		&g_ife_hw_mgr.debug_cfg.disable_ubwc_comp);
 
 	g_ife_hw_mgr.debug_cfg.enable_recovery = 0;
 

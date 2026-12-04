@@ -24,8 +24,8 @@
  * @ticks:              Qtimer ticks
  */
 struct cam_isp_timestamp {
-	struct timeval          mono_time;
-	struct timeval          vt_time;
+	struct __kernel_sock_timeval          mono_time;
+	struct __kernel_sock_timeval          vt_time;
 	uint64_t                ticks;
 };
 

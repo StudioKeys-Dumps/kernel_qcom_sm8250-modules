@@ -767,6 +767,7 @@ static int cam_vfe_bus_ver3_get_wm_idx(
 		default:
 			break;
 		}
+		fallthrough;
 	default:
 		break;
 	}
@@ -888,6 +889,7 @@ static enum cam_vfe_bus_ver3_packer_format
 	case CAM_FORMAT_NV21:
 		if ((wm_index == 1) || (wm_index == 3) || (wm_index == 5))
 			return PACKER_FMT_VER3_PLAIN_8_LSB_MSB_10_ODD_EVEN;
+		fallthrough;
 	case CAM_FORMAT_NV12:
 	case CAM_FORMAT_UBWC_NV12:
 	case CAM_FORMAT_UBWC_NV12_4R:
@@ -1207,7 +1209,7 @@ static int cam_vfe_bus_ver3_acquire_wm(
 			break;
 		case CAM_FORMAT_UBWC_NV12:
 			rsrc_data->en_ubwc = 1;
-			/* Fall through for NV12 */
+			fallthrough;
 		case CAM_FORMAT_NV21:
 		case CAM_FORMAT_NV12:
 		case CAM_FORMAT_Y_ONLY:
@@ -2470,9 +2472,8 @@ static int cam_vfe_bus_ver3_deinit_vfe_out_resource(
 		 * This is not error. It can happen if the resource is
 		 * never supported in the HW.
 		 */
-		CAM_DBG(CAM_ISP, "VFE:%d out_type:%d already deinitialized",
-			rsrc_data->common_data->core_index,
-			rsrc_data->out_type);
+		CAM_DBG(CAM_ISP, "out res_id:%d already deinitialized",
+			vfe_out->res_id);
 		return 0;
 	}
 

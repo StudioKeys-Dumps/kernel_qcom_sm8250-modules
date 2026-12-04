@@ -50,10 +50,10 @@ struct cam_vfe_mux_camif_data {
 	uint32_t                           camif_debug;
 	uint32_t                           dual_hw_idx;
 	uint32_t                           is_dual;
-	struct timeval                     sof_ts;
-	struct timeval                     epoch_ts;
-	struct timeval                     eof_ts;
-	struct timeval                     error_ts;
+	struct __kernel_sock_timeval                     sof_ts;
+	struct __kernel_sock_timeval                     epoch_ts;
+	struct __kernel_sock_timeval                     eof_ts;
+	struct __kernel_sock_timeval                     error_ts;
 };
 
 static int cam_vfe_camif_get_evt_payload(
@@ -702,6 +702,7 @@ static int cam_vfe_camif_process_cmd(struct cam_isp_resource_node *rsrc_node,
 		break;
 	case CAM_ISP_HW_CMD_CAMIF_DATA:
 		rc = cam_vfe_camif_dump_timestamps(rsrc_node, cmd_args);
+		fallthrough;
 	case CAM_ISP_HW_CMD_GET_IRQ_REGISTER_DUMP:
 		rc = cam_vfe_camif_irq_reg_dump(rsrc_node);
 		break;
@@ -862,7 +863,7 @@ static int cam_vfe_camif_handle_irq_bottom_half(void *handler_priv,
 
 		ktime_get_boottime_ts64(&ts);
 		CAM_INFO(CAM_ISP,
-			"current monotonic time stamp seconds %lld:%lld",
+			"current monotonic time stamp seconds %lld:%ld",
 			ts.tv_sec, ts.tv_nsec/1000);
 
 		if (camif_priv->event_cb)
@@ -913,7 +914,7 @@ static int cam_vfe_camif_handle_irq_bottom_half(void *handler_priv,
 				CAM_ISP_HW_EVENT_ERROR, (void *)&evt_info);
 
 		CAM_INFO(CAM_ISP,
-			"curr mono time sec %lld.%lld Violation status = %x",
+			"curr mono time sec %lld.%ld Violation status = %x",
 			ts.tv_sec, ts.tv_nsec/1000, payload->irq_reg_val[2]);
 
 		ret = CAM_VFE_IRQ_STATUS_OVERFLOW;

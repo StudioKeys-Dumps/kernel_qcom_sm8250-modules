@@ -53,7 +53,7 @@ int cam_sync_create(int32_t *sync_obj, const char *name)
 		idx = find_first_zero_bit(sync_dev->bitmap, CAM_SYNC_MAX_OBJS);
 		if (idx >= CAM_SYNC_MAX_OBJS) {
 			CAM_ERR(CAM_SYNC,
-				"Error: Unable to create sync idx = %d reached max!",
+				"Error: Unable to create sync idx = %ld reached max!",
 				idx);
 			cam_sync_print_fence_table();
 			return -ENOMEM;
@@ -960,7 +960,7 @@ static int cam_sync_media_controller_init(struct sync_device *sync_dev,
 		return -ENOMEM;
 
 	media_device_init(sync_dev->v4l2_dev.mdev);
-	strlcpy(sync_dev->v4l2_dev.mdev->model, CAM_SYNC_DEVICE_NAME,
+	strscpy(sync_dev->v4l2_dev.mdev->model, CAM_SYNC_DEVICE_NAME,
 			sizeof(sync_dev->v4l2_dev.mdev->model));
 	sync_dev->v4l2_dev.mdev->dev = &(pdev->dev);
 
@@ -1020,13 +1020,9 @@ static int cam_sync_create_debugfs(void)
 		return -ENOMEM;
 	}
 
-	if (!debugfs_create_bool("trigger_cb_without_switch",
+	debugfs_create_bool("trigger_cb_without_switch",
 		0644, sync_dev->dentry,
-		&trigger_cb_without_switch)) {
-		CAM_ERR(CAM_SYNC,
-			"failed to create trigger_cb_without_switch entry");
-		return -ENOMEM;
-	}
+		&trigger_cb_without_switch);
 
 	return 0;
 }
@@ -1081,15 +1077,16 @@ static int cam_sync_probe(struct platform_device *pdev)
 	if (rc < 0)
 		goto register_fail;
 
-	strlcpy(sync_dev->vdev->name, CAM_SYNC_NAME,
+	strscpy(sync_dev->vdev->name, CAM_SYNC_NAME,
 				sizeof(sync_dev->vdev->name));
 	sync_dev->vdev->release  = video_device_release;
 	sync_dev->vdev->fops     = &cam_sync_v4l2_fops;
 	sync_dev->vdev->ioctl_ops = &g_cam_sync_ioctl_ops;
 	sync_dev->vdev->minor     = -1;
-	sync_dev->vdev->vfl_type  = VFL_TYPE_GRABBER;
+	sync_dev->vdev->vfl_type  = VFL_TYPE_VIDEO;
+	sync_dev->vdev->device_caps |= V4L2_CAP_VIDEO_CAPTURE;
 	rc = video_register_device(sync_dev->vdev,
-		VFL_TYPE_GRABBER, -1);
+		VFL_TYPE_VIDEO, -1);
 	if (rc < 0)
 		goto v4l2_fail;
 
@@ -1131,10 +1128,11 @@ mcinit_fail:
 vdev_fail:
 	mutex_destroy(&sync_dev->table_lock);
 	kfree(sync_dev);
+	sync_dev = NULL;
 	return rc;
 }
 
-static int cam_sync_remove(struct platform_device *pdev)
+static void cam_sync_remove(struct platform_device *pdev)
 {
 	v4l2_device_unregister(sync_dev->vdev->v4l2_dev);
 	cam_sync_media_controller_cleanup(sync_dev);
@@ -1143,14 +1141,9 @@ static int cam_sync_remove(struct platform_device *pdev)
 	sync_dev->dentry = NULL;
 	kfree(sync_dev);
 	sync_dev = NULL;
-
-	return 0;
 }
 
-static struct platform_device cam_sync_device = {
-	.name = "cam_sync",
-	.id = -1,
-};
+static struct platform_device *cam_sync_device;
 
 static struct platform_driver cam_sync_driver = {
 	.probe = cam_sync_probe,
@@ -1166,22 +1159,22 @@ static int __init cam_sync_init(void)
 {
 	int rc;
 
-	rc = platform_device_register(&cam_sync_device);
-	if (rc)
-		return -ENODEV;
+	cam_sync_device = platform_device_register_simple("cam_sync", -1,
+		NULL, 0);
+	if (IS_ERR(cam_sync_device))
+		return PTR_ERR(cam_sync_device);
 
-	return platform_driver_register(&cam_sync_driver);
+	rc = platform_driver_register(&cam_sync_driver);
+	if (rc)
+		platform_device_unregister(cam_sync_device);
+
+	return rc;
 }
 
 static void __exit cam_sync_exit(void)
 {
-	int idx;
-
-	for (idx = 0; idx < CAM_SYNC_MAX_OBJS; idx++)
-		spin_lock_init(&sync_dev->row_spinlocks[idx]);
 	platform_driver_unregister(&cam_sync_driver);
-	platform_device_unregister(&cam_sync_device);
-	kfree(sync_dev);
+	platform_device_unregister(cam_sync_device);
 }
 
 module_init(cam_sync_init);
