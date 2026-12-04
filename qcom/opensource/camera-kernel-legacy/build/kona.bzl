@@ -9,4 +9,7 @@ def define_kona():
         modules = [
             "camera",
         ],
+        config_options = [
+            "CONFIG_MSM_GLOBAL_SYNX",
+        ],
     )
