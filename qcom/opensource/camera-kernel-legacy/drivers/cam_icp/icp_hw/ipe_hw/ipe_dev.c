@@ -17,6 +17,7 @@
 #include "cam_icp_hw_mgr_intf.h"
 #include "cam_cpas_api.h"
 #include "cam_debug_util.h"
+#include "camera_main.h"
 
 static struct cam_ipe_device_hw_info cam_ipe_hw_info[] = {
 	{
@@ -182,17 +183,15 @@ static struct platform_driver cam_ipe_driver = {
 	},
 };
 
-static int __init cam_ipe_init_module(void)
+int cam_ipe_init_module(void)
 {
 	return platform_driver_register(&cam_ipe_driver);
 }
 
-static void __exit cam_ipe_exit_module(void)
+void cam_ipe_exit_module(void)
 {
 	platform_driver_unregister(&cam_ipe_driver);
 }
 
-module_init(cam_ipe_init_module);
-module_exit(cam_ipe_exit_module);
 MODULE_DESCRIPTION("CAM IPE driver");
 MODULE_LICENSE("GPL v2");

@@ -8,6 +8,7 @@
 #include "cam_actuator_soc.h"
 #include "cam_actuator_core.h"
 #include "cam_trace.h"
+#include "camera_main.h"
 
 static long cam_actuator_subdev_ioctl(struct v4l2_subdev *sd,
 	unsigned int cmd, void *arg)
@@ -435,7 +436,7 @@ static struct i2c_driver cam_actuator_driver_i2c = {
 	},
 };
 
-static int __init cam_actuator_driver_init(void)
+int cam_actuator_driver_init(void)
 {
 	int32_t rc = 0;
 
@@ -454,13 +455,11 @@ static int __init cam_actuator_driver_init(void)
 	return rc;
 }
 
-static void __exit cam_actuator_driver_exit(void)
+void cam_actuator_driver_exit(void)
 {
 	platform_driver_unregister(&cam_actuator_platform_driver);
 	i2c_del_driver(&cam_actuator_driver_i2c);
 }
 
-module_init(cam_actuator_driver_init);
-module_exit(cam_actuator_driver_exit);
 MODULE_DESCRIPTION("cam_actuator_driver");
 MODULE_LICENSE("GPL v2");
