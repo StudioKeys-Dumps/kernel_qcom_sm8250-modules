@@ -70,7 +70,7 @@ int synx_init_object(struct synx_table_row *table,
 
 	list_add(&obj_node->list, &row->synx_obj_list);
 	if (name)
-		strlcpy(row->name, name, sizeof(row->name));
+		strscpy(row->name, name, sizeof(row->name));
 	mutex_unlock(&synx_dev->row_locks[idx]);
 
 	pr_debug("synx obj init: id:0x%x state:%u fence: 0x%pK\n",
@@ -828,11 +828,11 @@ struct bind_operations *synx_get_bind_ops(u32 type)
 
 void generate_timestamp(char *timestamp, size_t size)
 {
-	struct timeval tv;
+	struct timespec64 ts;
 	struct tm tm;
 
-	do_gettimeofday(&tv);
-	time_to_tm(tv.tv_sec, 0, &tm);
+	ktime_get_real_ts64(&ts);
+	time64_to_tm(ts.tv_sec, 0, &tm);
 	snprintf(timestamp, size, "%02d-%02d %02d:%02d:%02d",
 		tm.tm_mon + 1, tm.tm_mday, tm.tm_hour,
 		tm.tm_min, tm.tm_sec);
