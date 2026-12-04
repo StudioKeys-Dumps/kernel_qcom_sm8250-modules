@@ -24,6 +24,7 @@
 #include "cvp_hfi_api.h"
 #include "msm_v4l2_private.h"
 #include "msm_cvp_clocks.h"
+#include "msm_cvp_dsp.h"
 
 #define BASE_DEVICE_NUMBER 32
 #define CLASS_NAME              "cvp"
@@ -321,7 +322,7 @@ static int msm_probe_cvp_device(struct platform_device *pdev)
 		goto err_alloc_chrdev;
 	}
 
-	core->class = class_create(THIS_MODULE, CLASS_NAME);
+	core->class = class_create(CLASS_NAME);
 	if (IS_ERR(core->class)) {
 		rc = PTR_ERR(core->class);
 		dprintk(CVP_ERR, "class_create failed: %d\n",
@@ -467,20 +468,19 @@ static int msm_cvp_probe(struct platform_device *pdev)
 	return -EINVAL;
 }
 
-static int msm_cvp_remove(struct platform_device *pdev)
+static void msm_cvp_remove(struct platform_device *pdev)
 {
-	int rc = 0;
 	struct msm_cvp_core *core;
 
 	if (!pdev) {
 		dprintk(CVP_ERR, "%s invalid input %pK", __func__, pdev);
-		return -EINVAL;
+		return;
 	}
 
 	core = dev_get_drvdata(&pdev->dev);
 	if (!core) {
 		dprintk(CVP_ERR, "%s invalid core", __func__);
-		return -EINVAL;
+		return;
 	}
 
 	cvp_hfi_deinitialize(core->hfi_type, core->device);
@@ -490,7 +490,6 @@ static int msm_cvp_remove(struct platform_device *pdev)
 	mutex_destroy(&core->lock);
 	mutex_destroy(&core->power_lock);
 	kfree(core);
-	return rc;
 }
 
 static int msm_cvp_pm_suspend(struct device *dev)
@@ -546,6 +545,21 @@ static struct platform_driver msm_cvp_driver = {
 	},
 };
 
+static void msm_cvp_driver_teardown(void)
+{
+	kmem_cache_destroy(cvp_driver->msg_cache);
+	kmem_cache_destroy(cvp_driver->fence_data_cache);
+	kmem_cache_destroy(cvp_driver->frame_cache);
+	kmem_cache_destroy(cvp_driver->frame_buf_cache);
+	kmem_cache_destroy(cvp_driver->internal_buf_cache);
+
+	platform_driver_unregister(&msm_cvp_driver);
+	debugfs_remove_recursive(cvp_driver->debugfs_root);
+	mutex_destroy(&cvp_driver->lock);
+	kfree(cvp_driver);
+	cvp_driver = NULL;
+}
+
 static int __init msm_cvp_init(void)
 {
 	int rc = 0;
@@ -581,26 +595,23 @@ static int __init msm_cvp_init(void)
 	cvp_driver->frame_buf_cache = KMEM_CACHE(msm_cvp_frame_buf, 0);
 	cvp_driver->internal_buf_cache = KMEM_CACHE(msm_cvp_internal_buffer, 0);
 
+	rc = cvp_dsp_device_init();
+	if (rc) {
+		dprintk(CVP_ERR, "Failed to init cvp dsp: %d\n", rc);
+		msm_cvp_driver_teardown();
+	}
+
 	return rc;
 }
 
 static void __exit msm_cvp_exit(void)
 {
-
-	kmem_cache_destroy(cvp_driver->msg_cache);
-	kmem_cache_destroy(cvp_driver->fence_data_cache);
-	kmem_cache_destroy(cvp_driver->frame_cache);
-	kmem_cache_destroy(cvp_driver->frame_buf_cache);
-	kmem_cache_destroy(cvp_driver->internal_buf_cache);
-
-	platform_driver_unregister(&msm_cvp_driver);
-	debugfs_remove_recursive(cvp_driver->debugfs_root);
-	mutex_destroy(&cvp_driver->lock);
-	kfree(cvp_driver);
-	cvp_driver = NULL;
+	cvp_dsp_device_exit();
+	msm_cvp_driver_teardown();
 }
 
 module_init(msm_cvp_init);
 module_exit(msm_cvp_exit);
 
 MODULE_LICENSE("GPL v2");
+MODULE_IMPORT_NS(DMA_BUF);

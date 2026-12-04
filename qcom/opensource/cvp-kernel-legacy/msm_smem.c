@@ -3,22 +3,24 @@
  * Copyright (c) 2018-2019, The Linux Foundation. All rights reserved.
  */
 
-#include <asm/dma-iommu.h>
 #include <linux/dma-buf.h>
 #include <linux/dma-direction.h>
+#include <linux/dma-heap.h>
+#include <linux/dma-resv.h>
 #include <linux/iommu.h>
-#include <linux/msm_dma_iommu_mapping.h>
-#include <linux/msm_ion.h>
-#include <linux/ion_kernel.h>
+#include <linux/iosys-map.h>
+#include <linux/mem-buf.h>
+#include <linux/qcom-dma-mapping.h>
 #include <linux/slab.h>
 #include <linux/types.h>
+#include <soc/qcom/secure_buffer.h>
 #include "msm_cvp_core.h"
 #include "msm_cvp_debug.h"
 #include "msm_cvp_resources.h"
 
 
 static int msm_dma_get_device_address(struct dma_buf *dbuf, u32 align,
-	dma_addr_t *iova, u32 *buffer_size, u32 flags, unsigned long ion_flags,
+	dma_addr_t *iova, u32 *buffer_size, u32 flags,
 	u32 session_type, struct msm_cvp_platform_resources *res,
 	struct cvp_dma_mapping_info *mapping_info)
 {
@@ -36,7 +38,7 @@ static int msm_dma_get_device_address(struct dma_buf *dbuf, u32 align,
 	if (is_iommu_present(res)) {
 		cb = msm_cvp_smem_get_context_bank(
 				session_type, (flags & SMEM_SECURE),
-				res, ion_flags);
+				res, flags);
 		if (!cb) {
 			dprintk(CVP_ERR,
 				"%s: Failed to get context bank device\n",
@@ -49,7 +51,7 @@ static int msm_dma_get_device_address(struct dma_buf *dbuf, u32 align,
 		if (dbuf->size < *buffer_size) {
 			rc = -EINVAL;
 			dprintk(CVP_ERR,
-				"Size mismatch: Dmabuf size: %zu Expected Size: %lu",
+				"Size mismatch: Dmabuf size: %zu Expected Size: %u",
 				dbuf->size, *buffer_size);
 			msm_cvp_res_handle_fatal_hw_error(res,
 					true);
@@ -77,10 +79,10 @@ static int msm_dma_get_device_address(struct dma_buf *dbuf, u32 align,
 		 */
 		attach->dma_map_attrs |= DMA_ATTR_SKIP_CPU_SYNC;
 		if (res->sys_cache_present)
-			attach->dma_map_attrs |=
-				DMA_ATTR_IOMMU_USE_UPSTREAM_HINT;
+			attach->dma_map_attrs |= DMA_ATTR_SYS_CACHE;
 
-		table = dma_buf_map_attachment(attach, DMA_BIDIRECTIONAL);
+		table = dma_buf_map_attachment_unlocked(attach,
+				DMA_BIDIRECTIONAL);
 		if (IS_ERR_OR_NULL(table)) {
 			rc = PTR_ERR(table) ?: -ENOMEM;
 			dprintk(CVP_ERR, "Failed to map table\n");
@@ -92,8 +94,8 @@ static int msm_dma_get_device_address(struct dma_buf *dbuf, u32 align,
 			align, *iova, *buffer_size);
 
 		if (table->sgl) {
-			*iova = table->sgl->dma_address;
-			*buffer_size = table->sgl->dma_length;
+			*iova = sg_dma_address(table->sgl);
+			*buffer_size = sg_dma_len(table->sgl);
 		} else {
 			dprintk(CVP_ERR, "sgl is NULL\n");
 			rc = -ENOMEM;
@@ -115,7 +117,7 @@ static int msm_dma_get_device_address(struct dma_buf *dbuf, u32 align,
 
 	return 0;
 mem_map_sg_failed:
-	dma_buf_unmap_attachment(attach, table, DMA_BIDIRECTIONAL);
+	dma_buf_unmap_attachment_unlocked(attach, table, DMA_BIDIRECTIONAL);
 mem_map_table_failed:
 	dma_buf_detach(dbuf, attach);
 mem_buf_size_mismatch:
@@ -142,7 +144,7 @@ static int msm_dma_put_device_address(u32 flags,
 	}
 
 	trace_msm_cvp_smem_buffer_iommu_op_start("UNMAP", 0, 0, 0, 0, 0);
-	dma_buf_unmap_attachment(mapping_info->attach,
+	dma_buf_unmap_attachment_unlocked(mapping_info->attach,
 		mapping_info->table, DMA_BIDIRECTIONAL);
 	dma_buf_detach(mapping_info->buf, mapping_info->attach);
 	trace_msm_cvp_smem_buffer_iommu_op_end("UNMAP", 0, 0, 0, 0, 0);
@@ -156,6 +158,39 @@ static int msm_dma_put_device_address(u32 flags,
 
 
 	return rc;
+}
+
+static bool msm_cvp_smem_is_secure_dma_buf(struct dma_buf *dbuf)
+{
+	return is_mem_buf_dma_buf(dbuf) &&
+		!mem_buf_dma_buf_exclusive_owner(dbuf);
+}
+
+static int msm_cvp_smem_get_secure_flags(struct dma_buf *dbuf, u32 *flags)
+{
+	int *vmids = NULL, *perms = NULL;
+	int nr_acl_entries = 0;
+	int rc, i;
+
+	if (!msm_cvp_smem_is_secure_dma_buf(dbuf))
+		return 0;
+
+	rc = mem_buf_dma_buf_copy_vmperm(dbuf, &vmids, &perms,
+			&nr_acl_entries);
+	if (rc)
+		return rc;
+
+	*flags |= SMEM_SECURE;
+	for (i = 0; i < nr_acl_entries; i++) {
+		if (vmids[i] == VMID_CP_PIXEL)
+			*flags |= SMEM_PIXEL;
+		else if (vmids[i] == VMID_CP_NON_PIXEL)
+			*flags |= SMEM_NON_PIXEL;
+	}
+
+	kfree(vmids);
+	kfree(perms);
+	return 0;
 }
 
 struct dma_buf *msm_cvp_smem_get_dma_buf(int fd)
@@ -192,7 +227,6 @@ int msm_cvp_smem_map_dma_buf(struct msm_cvp_inst *inst,
 	u32 buffer_size = 0;
 	u32 align = SZ_4K;
 	struct dma_buf *dbuf;
-	unsigned long ion_flags = 0;
 
 	if (!inst || !smem) {
 		dprintk(CVP_ERR, "%s: Invalid params: %pK %pK\n",
@@ -219,16 +253,11 @@ int msm_cvp_smem_map_dma_buf(struct msm_cvp_inst *inst,
 		get_dma_buf(dbuf);
 	}
 
-	rc = dma_buf_get_flags(dbuf, &ion_flags);
+	rc = msm_cvp_smem_get_secure_flags(dbuf, &smem->flags);
 	if (rc) {
-		dprintk(CVP_ERR, "Failed to get dma buf flags: %d\n", rc);
+		dprintk(CVP_ERR, "Failed to get dma buf vmperm: %d\n", rc);
 		goto exit;
 	}
-	if (ion_flags & ION_FLAG_CACHED)
-		smem->flags |= SMEM_CACHED;
-
-	if (ion_flags & ION_FLAG_SECURE)
-		smem->flags |= SMEM_SECURE;
 
 	buffer_size = smem->size;
 	if (smem->offset > dbuf->size - 1 ||
@@ -239,9 +268,9 @@ int msm_cvp_smem_map_dma_buf(struct msm_cvp_inst *inst,
 		goto exit;
 	}
 
-	/* Ignore the buffer_type from user space. Only use ion flags */
+	/* Ignore the buffer_type from user space. Only use buffer VM perms */
 	rc = msm_dma_get_device_address(dbuf, align, &iova, &buffer_size,
-			smem->flags, ion_flags, inst->session_type,
+			smem->flags, inst->session_type,
 			&(inst->core->resources), &smem->mapping_info);
 	if (rc) {
 		dprintk(CVP_ERR, "Failed to get device address: %d\n", rc);
@@ -303,15 +332,89 @@ exit:
 	return rc;
 }
 
+struct msm_cvp_smem_heap {
+	const char *name;
+	struct dma_heap *heap;
+};
+
+static struct msm_cvp_smem_heap msm_cvp_smem_heaps[] = {
+	{ .name = "qcom,system" },
+	{ .name = "qcom,system-uncached" },
+	{ .name = "qcom,secure-pixel" },
+	{ .name = "qcom,secure-non-pixel" },
+	{ .name = "qcom,adsp" },
+};
+
+static DEFINE_MUTEX(msm_cvp_smem_heap_lock);
+
+static struct dma_heap *msm_cvp_smem_find_heap(const char *name)
+{
+	struct dma_heap *heap = NULL;
+	int i;
+
+	mutex_lock(&msm_cvp_smem_heap_lock);
+	for (i = 0; i < ARRAY_SIZE(msm_cvp_smem_heaps); i++) {
+		if (strcmp(msm_cvp_smem_heaps[i].name, name))
+			continue;
+		if (!msm_cvp_smem_heaps[i].heap)
+			msm_cvp_smem_heaps[i].heap = dma_heap_find(name);
+		heap = msm_cvp_smem_heaps[i].heap;
+		break;
+	}
+	mutex_unlock(&msm_cvp_smem_heap_lock);
+
+	return heap;
+}
+
+static const char *msm_cvp_smem_heap_name(u32 flags,
+	struct msm_cvp_platform_resources *res)
+{
+	if (flags & SMEM_SECURE)
+		return (flags & SMEM_NON_PIXEL) ?
+			"qcom,secure-non-pixel" : "qcom,secure-pixel";
+
+	if (!is_iommu_present(res) || (flags & SMEM_ADSP))
+		return "qcom,adsp";
+
+	return (flags & SMEM_CACHED) ? "qcom,system" : "qcom,system-uncached";
+}
+
+static int msm_cvp_smem_vmap(struct msm_cvp_smem *mem)
+{
+	struct dma_buf *dbuf = mem->dma_buf;
+	struct iosys_map map;
+	int rc;
+
+	dma_resv_lock(dbuf->resv, NULL);
+	rc = dma_buf_vmap(dbuf, &map);
+	dma_resv_unlock(dbuf->resv);
+	if (rc)
+		return rc;
+
+	mem->kvaddr = map.vaddr;
+	return 0;
+}
+
+static void msm_cvp_smem_vunmap(struct msm_cvp_smem *mem)
+{
+	struct dma_buf *dbuf = mem->dma_buf;
+	struct iosys_map map = IOSYS_MAP_INIT_VADDR(mem->kvaddr);
+
+	dma_resv_lock(dbuf->resv, NULL);
+	dma_buf_vunmap(dbuf, &map);
+	dma_resv_unlock(dbuf->resv);
+	mem->kvaddr = NULL;
+}
+
 static int alloc_dma_mem(size_t size, u32 align, u32 flags, int map_kernel,
 	struct msm_cvp_platform_resources *res, u32 session_type,
 	struct msm_cvp_smem *mem)
 {
 	dma_addr_t iova = 0;
 	u32 buffer_size = 0;
-	unsigned long heap_mask = 0;
+	const char *heap_name;
+	struct dma_heap *heap;
 	int rc = 0;
-	int ion_flags = 0;
 	struct dma_buf *dbuf = NULL;
 
 	if (!res) {
@@ -322,53 +425,43 @@ static int alloc_dma_mem(size_t size, u32 align, u32 flags, int map_kernel,
 	align = ALIGN(align, SZ_4K);
 	size = ALIGN(size, SZ_4K);
 
-	if (is_iommu_present(res)) {
-		if (flags & SMEM_ADSP) {
-			dprintk(CVP_DBG, "Allocating from ADSP heap\n");
-			heap_mask = ION_HEAP(ION_ADSP_HEAP_ID);
-		} else {
-			heap_mask = ION_HEAP(ION_SYSTEM_HEAP_ID);
-		}
-	} else {
-		dprintk(CVP_DBG,
-		"allocate shared memory from adsp heap size %zx align %d\n",
-		size, align);
-		heap_mask = ION_HEAP(ION_ADSP_HEAP_ID);
-	}
+	if (flags & SMEM_SECURE && !(flags & SMEM_NON_PIXEL))
+		flags |= SMEM_PIXEL;
 
-	if (flags & SMEM_CACHED)
-		ion_flags |= ION_FLAG_CACHED;
+	heap_name = msm_cvp_smem_heap_name(flags, res);
+	dprintk(CVP_DBG, "allocate %zx bytes align %d from heap %s\n",
+		size, align, heap_name);
 
-	if (flags & SMEM_NON_PIXEL)
-		ion_flags |= ION_FLAG_CP_NON_PIXEL;
-
-	if (flags & SMEM_SECURE) {
-		ion_flags |= ION_FLAG_SECURE;
-		heap_mask = ION_HEAP(ION_SECURE_HEAP_ID);
-	}
-
-	trace_msm_cvp_smem_buffer_dma_op_start("ALLOC", (u32)ion_flags,
-		heap_mask, size, align, flags, map_kernel);
-	dbuf = ion_alloc(size, heap_mask, ion_flags);
-	if (IS_ERR_OR_NULL(dbuf)) {
-		dprintk(CVP_ERR,
-		"Failed to allocate shared memory = %x bytes, %llx, %x\n",
-		size, heap_mask, ion_flags);
+	trace_msm_cvp_smem_buffer_dma_op_start("ALLOC", flags,
+		0, size, align, flags, map_kernel);
+	heap = msm_cvp_smem_find_heap(heap_name);
+	if (IS_ERR_OR_NULL(heap)) {
+		dprintk(CVP_ERR, "%s: dma heap %s not found\n", __func__,
+			heap_name);
 		rc = -ENOMEM;
 		goto fail_shared_mem_alloc;
 	}
-	trace_msm_cvp_smem_buffer_dma_op_end("ALLOC", (u32)ion_flags,
-		heap_mask, size, align, flags, map_kernel);
+
+	dbuf = dma_heap_buffer_alloc(heap, size, 0, 0);
+	if (IS_ERR_OR_NULL(dbuf)) {
+		dprintk(CVP_ERR,
+		"Failed to allocate shared memory = %zx bytes, %s, %x\n",
+		size, heap_name, flags);
+		rc = -ENOMEM;
+		goto fail_shared_mem_alloc;
+	}
+	trace_msm_cvp_smem_buffer_dma_op_end("ALLOC", flags,
+		0, size, align, flags, map_kernel);
 
 	mem->flags = flags;
-	mem->buffer_type = ion_flags;
+	mem->buffer_type = flags;
 	mem->offset = 0;
 	mem->size = size;
 	mem->dma_buf = dbuf;
 	mem->kvaddr = NULL;
 
 	rc = msm_dma_get_device_address(dbuf, align, &iova, &buffer_size, flags,
-			ion_flags, session_type, res, &mem->mapping_info);
+			session_type, res, &mem->mapping_info);
 	if (rc) {
 		dprintk(CVP_ERR, "Failed to get device address: %d\n",
 			rc);
@@ -378,31 +471,34 @@ static int alloc_dma_mem(size_t size, u32 align, u32 flags, int map_kernel,
 	if ((dma_addr_t)mem->device_addr != iova) {
 		dprintk(CVP_ERR, "iova(%pa) truncated to %#x",
 			&iova, mem->device_addr);
-		goto fail_device_address;
+		rc = -EINVAL;
+		goto fail_map;
 	}
 
 	if (map_kernel) {
 		dma_buf_begin_cpu_access(dbuf, DMA_BIDIRECTIONAL);
-		mem->kvaddr = dma_buf_vmap(dbuf);
-		if (!mem->kvaddr) {
+		rc = msm_cvp_smem_vmap(mem);
+		if (rc) {
 			dprintk(CVP_ERR,
 				"Failed to map shared mem in kernel\n");
+			dma_buf_end_cpu_access(dbuf, DMA_BIDIRECTIONAL);
 			rc = -EIO;
 			goto fail_map;
 		}
 	}
 
 	dprintk(CVP_DBG,
-		"%s: dma_buf = %pK, device_addr = %x, size = %d, kvaddr = %pK, buffer_type = %#x, flags = %#lx\n",
+		"%s: dma_buf = %pK, device_addr = %x, size = %d, kvaddr = %pK, buffer_type = %#x, flags = %#x\n",
 		__func__, mem->dma_buf, mem->device_addr, mem->size,
 		mem->kvaddr, mem->buffer_type, mem->flags);
 	return rc;
 
 fail_map:
-	if (map_kernel)
-		dma_buf_end_cpu_access(dbuf, DMA_BIDIRECTIONAL);
+	msm_dma_put_device_address(flags, &mem->mapping_info);
+	mem->device_addr = 0;
 fail_device_address:
-	dma_buf_put(dbuf);
+	dma_heap_buffer_free(dbuf);
+	mem->dma_buf = NULL;
 fail_shared_mem_alloc:
 	return rc;
 }
@@ -420,8 +516,7 @@ static int free_dma_mem(struct msm_cvp_smem *mem)
 	}
 
 	if (mem->kvaddr) {
-		dma_buf_vunmap(mem->dma_buf, mem->kvaddr);
-		mem->kvaddr = NULL;
+		msm_cvp_smem_vunmap(mem);
 		dma_buf_end_cpu_access(mem->dma_buf, DMA_BIDIRECTIONAL);
 	}
 
@@ -429,7 +524,7 @@ static int free_dma_mem(struct msm_cvp_smem *mem)
 		trace_msm_cvp_smem_buffer_dma_op_start("FREE",
 				(u32)mem->buffer_type, -1, mem->size, -1,
 				mem->flags, -1);
-		dma_buf_put(mem->dma_buf);
+		dma_heap_buffer_free(mem->dma_buf);
 		mem->dma_buf = NULL;
 		trace_msm_cvp_smem_buffer_dma_op_end(
 			"FREE", (u32)mem->buffer_type,
@@ -474,22 +569,14 @@ int msm_cvp_smem_cache_operations(struct dma_buf *dbuf,
 	enum smem_cache_ops cache_op, unsigned long offset, unsigned long size)
 {
 	int rc = 0;
-	unsigned long flags = 0;
 
 	if (!dbuf) {
 		dprintk(CVP_ERR, "%s: Invalid params\n", __func__);
 		return -EINVAL;
 	}
 
-	/* Return if buffer doesn't support caching */
-	rc = dma_buf_get_flags(dbuf, &flags);
-	if (rc) {
-		dprintk(CVP_ERR, "%s: dma_buf_get_flags failed, err %d\n",
-			__func__, rc);
+	if (msm_cvp_smem_is_secure_dma_buf(dbuf))
 		return rc;
-	} else if (!(flags & ION_FLAG_CACHED)) {
-		return rc;
-	}
 
 	switch (cache_op) {
 	case SMEM_CACHE_CLEAN:
@@ -521,7 +608,7 @@ int msm_cvp_smem_cache_operations(struct dma_buf *dbuf,
 
 struct context_bank_info *msm_cvp_smem_get_context_bank(u32 session_type,
 	bool is_secure, struct msm_cvp_platform_resources *res,
-	unsigned long ion_flags)
+	u32 smem_flags)
 {
 	struct context_bank_info *cb = NULL, *match = NULL;
 	char *search_str;
@@ -529,9 +616,9 @@ struct context_bank_info *msm_cvp_smem_get_context_bank(u32 session_type,
 	char *secure_nonpixel_cb = "cvp_sec_nonpixel";
 	char *secure_pixel_cb = "cvp_sec_pixel";
 
-	if (ion_flags & ION_FLAG_CP_PIXEL)
+	if (smem_flags & SMEM_PIXEL)
 		search_str = secure_pixel_cb;
-	else if (ion_flags & ION_FLAG_CP_NON_PIXEL)
+	else if (smem_flags & SMEM_NON_PIXEL)
 		search_str = secure_nonpixel_cb;
 	else
 		search_str = non_secure_cb;
@@ -547,7 +634,7 @@ struct context_bank_info *msm_cvp_smem_get_context_bank(u32 session_type,
 	if (!match)
 		dprintk(CVP_ERR,
 			"%s: cb not found for buffer_type %x, is_secure %d\n",
-			__func__, ion_flags, is_secure);
+			__func__, smem_flags, is_secure);
 
 	return match;
 }

@@ -242,7 +242,7 @@ struct iris_hfi_device {
 	bool power_enabled;
 	bool reg_dumped;
 	struct mutex lock;
-	msm_cvp_callback callback;
+	hfi_cmd_response_callback callback;
 	struct cvp_mem_addr iface_q_table;
 	struct cvp_mem_addr dsp_iface_q_table;
 	struct cvp_mem_addr qdss;

@@ -15,7 +15,7 @@
 #include "cvp_hfi_api.h"
 #include "msm_cvp_clocks.h"
 #include <linux/dma-buf.h>
-#include <uapi/media/msm_media_info.h>
+#include <media/msm_media_info.h>
 #include <synx_api.h>
 
 #define MAX_EVENTS 30

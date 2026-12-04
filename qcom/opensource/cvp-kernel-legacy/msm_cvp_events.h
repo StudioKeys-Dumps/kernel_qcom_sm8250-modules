@@ -5,6 +5,10 @@
 
 #undef TRACE_SYSTEM
 #define TRACE_SYSTEM msm_cvp_events
+#undef TRACE_INCLUDE_PATH
+#define TRACE_INCLUDE_PATH .
+#undef TRACE_INCLUDE_FILE
+#define TRACE_INCLUDE_FILE msm_cvp_events
 
 #if !defined(_TRACE_MSM_CVP_H_) || defined(TRACE_HEADER_MULTI_READ)
 #define _TRACE_MSM_CVP_H
@@ -18,14 +22,14 @@ DECLARE_EVENT_CLASS(msm_v4l2_cvp,
 	TP_ARGS(dummy),
 
 	TP_STRUCT__entry(
-		__field(char *, dummy)
+		__string(dummy, dummy)
 	),
 
 	TP_fast_assign(
-		__entry->dummy = dummy;
+		__assign_str(dummy);
 	),
 
-	TP_printk("%s", __entry->dummy)
+	TP_printk("%s", __get_str(dummy))
 );
 
 DEFINE_EVENT(msm_v4l2_cvp, msm_v4l2_cvp_open_start,
@@ -147,7 +151,7 @@ DECLARE_EVENT_CLASS(msm_v4l2_cvp_buffer_events,
 		filled_len, offset),
 
 	TP_STRUCT__entry(
-		__field(char *, event_type)
+		__string(event_type, event_type)
 		__field(u32, device_addr)
 		__field(int64_t, timestamp)
 		__field(u32, alloc_len)
@@ -156,7 +160,7 @@ DECLARE_EVENT_CLASS(msm_v4l2_cvp_buffer_events,
 	),
 
 	TP_fast_assign(
-		__entry->event_type = event_type;
+		__assign_str(event_type);
 		__entry->device_addr = device_addr;
 		__entry->timestamp = timestamp;
 		__entry->alloc_len = alloc_len;
@@ -166,7 +170,7 @@ DECLARE_EVENT_CLASS(msm_v4l2_cvp_buffer_events,
 
 	TP_printk(
 		"%s, device_addr : 0x%x, timestamp : %lld, alloc_len : 0x%x, filled_len : 0x%x, offset : 0x%x",
-		__entry->event_type,
+		__get_str(event_type),
 		__entry->device_addr,
 		__entry->timestamp,
 		__entry->alloc_len,
@@ -201,7 +205,7 @@ DECLARE_EVENT_CLASS(msm_cvp_smem_buffer_dma_ops,
 		flags, map_kernel),
 
 	TP_STRUCT__entry(
-		__field(char *, buffer_op)
+		__string(buffer_op, buffer_op)
 		__field(u32, buffer_type)
 		__field(u32, heap_mask)
 		__field(u32, size)
@@ -211,7 +215,7 @@ DECLARE_EVENT_CLASS(msm_cvp_smem_buffer_dma_ops,
 	),
 
 	TP_fast_assign(
-		__entry->buffer_op = buffer_op;
+		__assign_str(buffer_op);
 		__entry->buffer_type = buffer_type;
 		__entry->heap_mask = heap_mask;
 		__entry->size = size;
@@ -222,7 +226,7 @@ DECLARE_EVENT_CLASS(msm_cvp_smem_buffer_dma_ops,
 
 	TP_printk(
 		"%s, buffer_type : 0x%x, heap_mask : 0x%x, size : 0x%x, align : 0x%x, flags : 0x%x, map_kernel : %d",
-		__entry->buffer_op,
+		__get_str(buffer_op),
 		__entry->buffer_type,
 		__entry->heap_mask,
 		__entry->size,
@@ -258,7 +262,7 @@ DECLARE_EVENT_CLASS(msm_cvp_smem_buffer_iommu_ops,
 	TP_ARGS(buffer_op, domain_num, partition_num, align, iova, buffer_size),
 
 	TP_STRUCT__entry(
-		__field(char *, buffer_op)
+		__string(buffer_op, buffer_op)
 		__field(int, domain_num)
 		__field(int, partition_num)
 		__field(unsigned long, align)
@@ -267,7 +271,7 @@ DECLARE_EVENT_CLASS(msm_cvp_smem_buffer_iommu_ops,
 	),
 
 	TP_fast_assign(
-		__entry->buffer_op = buffer_op;
+		__assign_str(buffer_op);
 		__entry->domain_num = domain_num;
 		__entry->partition_num = partition_num;
 		__entry->align = align;
@@ -277,7 +281,7 @@ DECLARE_EVENT_CLASS(msm_cvp_smem_buffer_iommu_ops,
 
 	TP_printk(
 		"%s, domain : %d, partition : %d, align : %lx, iova : 0x%lx, buffer_size=%lx",
-		__entry->buffer_op,
+		__get_str(buffer_op),
 		__entry->domain_num,
 		__entry->partition_num,
 		__entry->align,
@@ -310,16 +314,16 @@ DECLARE_EVENT_CLASS(msm_cvp_perf,
 	TP_ARGS(name, value),
 
 	TP_STRUCT__entry(
-		__field(const char *, name)
+		__string(name, name)
 		__field(unsigned long, value)
 	),
 
 	TP_fast_assign(
-		__entry->name = name;
+		__assign_str(name);
 		__entry->value = value;
 	),
 
-	TP_printk("%s %lu", __entry->name, __entry->value)
+	TP_printk("%s %lu", __get_str(name), __entry->value)
 );
 
 DEFINE_EVENT(msm_cvp_perf, msm_cvp_perf_clock_scale,
