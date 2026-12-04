@@ -36,8 +36,8 @@ struct cam_vfe_mux_rdi_data {
 	spinlock_t                            spin_lock;
 
 	enum cam_isp_hw_sync_mode          sync_mode;
-	struct timeval                     sof_ts;
-	struct timeval                     error_ts;
+	struct __kernel_sock_timeval                     sof_ts;
+	struct __kernel_sock_timeval                     error_ts;
 };
 
 static int cam_vfe_rdi_get_evt_payload(
@@ -505,7 +505,7 @@ static int cam_vfe_rdi_handle_irq_bottom_half(void *handler_priv,
 	if (irq_rdi_status) {
 		ktime_get_boottime_ts64(&ts);
 		CAM_INFO(CAM_ISP,
-			"current monotonic time stamp seconds %lld:%lld",
+			"current monotonic time stamp seconds %lld:%ld",
 			ts.tv_sec, ts.tv_nsec/1000);
 
 		cam_vfe_rdi_cpas_reg_dump(rdi_priv);

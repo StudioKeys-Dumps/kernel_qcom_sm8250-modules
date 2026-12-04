@@ -1900,76 +1900,61 @@ static int cam_icp_hw_mgr_create_debugfs_entry(void)
 	if (!icp_hw_mgr.dentry)
 		return -ENOMEM;
 
-	if (!debugfs_create_bool("icp_pc",
+	debugfs_create_bool("icp_pc",
 		0644,
 		icp_hw_mgr.dentry,
-		&icp_hw_mgr.icp_pc_flag)) {
-		CAM_ERR(CAM_ICP, "failed to create icp_pc entry");
-		rc = -ENOMEM;
-		goto err;
-	}
+		&icp_hw_mgr.icp_pc_flag);
 
-	if (!debugfs_create_bool("ipe_bps_pc",
+	debugfs_create_bool("ipe_bps_pc",
 		0644,
 		icp_hw_mgr.dentry,
-		&icp_hw_mgr.ipe_bps_pc_flag)) {
-		CAM_ERR(CAM_ICP, "failed to create ipe_bps_pc entry");
-		rc = -ENOMEM;
-		goto err;
-	}
+		&icp_hw_mgr.ipe_bps_pc_flag);
 
-	if (!debugfs_create_file("icp_debug_clk",
+	if (IS_ERR(debugfs_create_file("icp_debug_clk",
 		0644,
 		icp_hw_mgr.dentry, NULL,
-		&cam_icp_debug_default_clk)) {
+		&cam_icp_debug_default_clk))) {
 		CAM_ERR(CAM_ICP, "failed to create icp_debug_clk entry");
 		rc = -ENOMEM;
 		goto err;
 	}
 
-	if (!debugfs_create_bool("a5_jtag_debug",
+	debugfs_create_bool("a5_jtag_debug",
 		0644,
 		icp_hw_mgr.dentry,
-		&icp_hw_mgr.a5_jtag_debug)) {
-		rc = -ENOMEM;
-		goto err;
-	}
+		&icp_hw_mgr.a5_jtag_debug);
 
-	if (!debugfs_create_file("a5_debug_type",
+	if (IS_ERR(debugfs_create_file("a5_debug_type",
 		0644,
 		icp_hw_mgr.dentry,
-		NULL, &cam_icp_debug_type_fs)) {
+		NULL, &cam_icp_debug_type_fs))) {
 		CAM_ERR(CAM_ICP, "failed to create a5_debug_type");
 		rc = -ENOMEM;
 		goto err;
 	}
 
-	if (!debugfs_create_file("a5_debug_lvl",
+	if (IS_ERR(debugfs_create_file("a5_debug_lvl",
 		0644,
 		icp_hw_mgr.dentry,
-		NULL, &cam_icp_debug_fs)) {
+		NULL, &cam_icp_debug_fs))) {
 		CAM_ERR(CAM_ICP, "failed to create a5_dbg_lvl");
 		rc = -ENOMEM;
 		goto err;
 	}
 
-	if (!debugfs_create_file("a5_fw_dump_lvl",
+	if (IS_ERR(debugfs_create_file("a5_fw_dump_lvl",
 		0644,
 		icp_hw_mgr.dentry,
-		NULL, &cam_icp_debug_fw_dump)) {
+		NULL, &cam_icp_debug_fw_dump))) {
 		CAM_ERR(CAM_ICP, "failed to create a5_fw_dump_lvl");
 		rc = -ENOMEM;
 		goto err;
 	}
 
-	if (!debugfs_create_bool("disable_ubwc_comp",
+	debugfs_create_bool("disable_ubwc_comp",
 		0644,
 		icp_hw_mgr.dentry,
-		&icp_hw_mgr.disable_ubwc_comp)) {
-		CAM_ERR(CAM_ICP, "failed to create disable_ubwc_comp");
-		rc = -ENOMEM;
-		goto err;
-	}
+		&icp_hw_mgr.disable_ubwc_comp);
 
 	/* Set default hang dump lvl */
 	icp_hw_mgr.a5_fw_dump_lvl = HFI_FW_DUMP_ON_FAILURE;
@@ -3299,7 +3284,7 @@ static int cam_icp_mgr_abort_handle_wq(
 	packet_size =
 		sizeof(struct hfi_cmd_ipebps_async) +
 		sizeof(struct hfi_cmd_abort) -
-		sizeof(((struct hfi_cmd_ipebps_async *)0)->payload.direct);
+		sizeof(((struct hfi_cmd_ipebps_async *)0)->payload);
 	abort_cmd = kzalloc(packet_size, GFP_KERNEL);
 	CAM_DBG(CAM_ICP, "abort pkt size = %d", (int) packet_size);
 	if (!abort_cmd) {
@@ -3343,7 +3328,7 @@ static int cam_icp_mgr_abort_handle(
 	packet_size =
 		sizeof(struct hfi_cmd_ipebps_async) +
 		sizeof(struct hfi_cmd_abort) -
-		sizeof(((struct hfi_cmd_ipebps_async *)0)->payload.direct);
+		sizeof(((struct hfi_cmd_ipebps_async *)0)->payload);
 	abort_cmd = kzalloc(packet_size, GFP_KERNEL);
 	CAM_DBG(CAM_ICP, "abort pkt size = %d", (int) packet_size);
 	if (!abort_cmd) {
@@ -3400,7 +3385,7 @@ static int cam_icp_mgr_destroy_handle(
 	packet_size =
 		sizeof(struct hfi_cmd_ipebps_async) +
 		sizeof(struct hfi_cmd_abort_destroy) -
-		sizeof(((struct hfi_cmd_ipebps_async *)0)->payload.direct);
+		sizeof(((struct hfi_cmd_ipebps_async *)0)->payload);
 	destroy_cmd = kzalloc(packet_size, GFP_KERNEL);
 	if (!destroy_cmd) {
 		rc = -ENOMEM;
@@ -4280,7 +4265,7 @@ static int cam_icp_mgr_process_cmd_desc(struct cam_icp_hw_mgr *hw_mgr,
 				((len - cmd_desc[i].offset) <
 				cmd_desc[i].size)){
 				CAM_ERR(CAM_ICP,
-					"Invalid offset, i: %d offset: %u len: %zu size: %zu",
+					"Invalid offset, i: %d offset: %u len: %zu size: %u",
 					i, cmd_desc[i].offset,
 					len, cmd_desc[i].size);
 				return -EINVAL;
@@ -4441,7 +4426,7 @@ static int cam_icp_process_stream_settings(
 		(sizeof(struct hfi_cmd_ipe_bps_map) +
 		((cmd_mem_regions->num_regions - 1) *
 		sizeof(struct mem_map_region_data))) -
-		sizeof(((struct hfi_cmd_ipebps_async *)0)->payload.direct);
+		sizeof(((struct hfi_cmd_ipebps_async *)0)->payload);
 
 	async_direct = kzalloc(packet_size, GFP_KERNEL);
 	if (!async_direct) {
@@ -5251,7 +5236,7 @@ hw_dump:
 	req_ts = ktime_to_timespec64(frm_process->submit_timestamp[i]);
 
 	if (diff < CAM_ICP_CTX_RESPONSE_TIME_THRESHOLD) {
-		CAM_INFO(CAM_ICP, "No Error req %lld %ld:%06ld %ld:%06ld",
+		CAM_INFO(CAM_ICP, "No Error req %lld %lld:%06ld %lld:%06ld",
 			dump_args->request_id,
 			req_ts.tv_sec,
 			req_ts.tv_nsec/NSEC_PER_USEC,
@@ -5260,7 +5245,7 @@ hw_dump:
 		return 0;
 	}
 
-	CAM_INFO(CAM_ICP, "Error req %lld %ld:%06ld %ld:%06ld",
+	CAM_INFO(CAM_ICP, "Error req %lld %lld:%06ld %lld:%06ld",
 		dump_args->request_id,
 		req_ts.tv_sec,
 		req_ts.tv_nsec/NSEC_PER_USEC,

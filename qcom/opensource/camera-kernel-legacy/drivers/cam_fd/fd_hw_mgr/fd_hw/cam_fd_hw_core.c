@@ -558,7 +558,7 @@ static int cam_fd_hw_util_processcmd_hw_dump(
 		    soc_info->reg_map[0].size + sizeof(uint32_t);
 
 	if (remain_len < min_len) {
-		CAM_WARN(CAM_FD, "dump buffer exhaust remain %zu min %u",
+		CAM_WARN(CAM_FD, "dump buffer exhaust remain %llu min %u",
 			remain_len, min_len);
 		mutex_unlock(&fd_hw->hw_mutex);
 		return -ENOSPC;
@@ -1103,7 +1103,7 @@ int cam_fd_hw_reserve(void *hw_priv, void *hw_reserve_args, uint32_t arg_size)
 	}
 
 	memset(&cdm_acquire, 0, sizeof(cdm_acquire));
-	strlcpy(cdm_acquire.identifier, "fd", sizeof("fd"));
+	strscpy(cdm_acquire.identifier, "fd", sizeof("fd"));
 	cdm_acquire.cell_index = fd_hw->soc_info.index;
 	cdm_acquire.handle = 0;
 	cdm_acquire.userdata = ctx_hw_private;

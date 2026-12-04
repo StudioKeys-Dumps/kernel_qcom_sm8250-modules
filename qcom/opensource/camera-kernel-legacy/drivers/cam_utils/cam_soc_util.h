@@ -15,7 +15,7 @@
 #include <linux/i2c.h>
 #include <linux/regulator/consumer.h>
 #include <linux/debugfs.h>
-#include <linux/of_fdt.h>
+#include <soc/qcom/of_common.h>
 
 #include "cam_io_util.h"
 #include <uapi/media/cam_defs.h>
@@ -130,7 +130,7 @@ struct cam_soc_gpio_data {
  * @index:                  Instance id for the camera device
  * @dev_name:               Device Name
  * @irq_name:               Name of the irq associated with the device
- * @irq_line:               Irq resource
+ * @irq_num:                Irq number
  * @irq_data:               Private data that is passed when IRQ is requested
  * @compatible:             Compatible string associated with the device
  * @num_mem_block:          Number of entry in the "reg-names"
@@ -178,7 +178,7 @@ struct cam_hw_soc_info {
 	uint32_t                        index;
 	const char                     *dev_name;
 	const char                     *irq_name;
-	struct resource                *irq_line;
+	int                             irq_num;
 	void                           *irq_data;
 	const char                     *compatible;
 

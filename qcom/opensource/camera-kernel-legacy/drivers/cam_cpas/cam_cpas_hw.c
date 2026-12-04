@@ -6,7 +6,7 @@
 #include <linux/device.h>
 #include <linux/platform_device.h>
 #include <linux/of.h>
-#include <linux/msm-bus.h>
+#include <linux/interconnect.h>
 #include <linux/pm_opp.h>
 #include <linux/slab.h>
 #include <linux/module.h>
@@ -56,26 +56,35 @@ int cam_cpas_util_reg_update(struct cam_hw_info *cpas_hw,
 static int cam_cpas_util_vote_bus_client_level(
 	struct cam_cpas_bus_client *bus_client, unsigned int level)
 {
+	int rc;
+
 	if (!bus_client->valid || (bus_client->dyn_vote == true)) {
 		CAM_ERR(CAM_CPAS, "Invalid params %d %d", bus_client->valid,
 			bus_client->dyn_vote);
 		return -EINVAL;
 	}
 
-	if (level >= CAM_MAX_VOTE) {
+	if (level >= bus_client->num_usecases) {
 		CAM_ERR(CAM_CPAS,
-			"Invalid votelevel=%d,usecases=%d,Bus client=[%d][%s]",
-			level, bus_client->num_usecases,
-			bus_client->client_id, bus_client->name);
+			"Invalid votelevel=%d,usecases=%d,Bus client=[%s]",
+			level, bus_client->num_usecases, bus_client->name);
 		return -EINVAL;
 	}
 
 	if (level == bus_client->curr_vote_level)
 		return 0;
 
-	CAM_DBG(CAM_CPAS, "Bus client=[%d][%s] index[%d]",
-		bus_client->client_id, bus_client->name, level);
-	msm_bus_scale_client_update_request(bus_client->client_id, level);
+	CAM_DBG(CAM_CPAS, "Bus client=[%s] index[%d]", bus_client->name,
+		level);
+	rc = icc_set_bw(bus_client->icc_path,
+		bus_client->vote_kbps[level].ab,
+		bus_client->vote_kbps[level].ib);
+	if (rc) {
+		CAM_ERR(CAM_CPAS, "Bus client=[%s] vote %d failed, rc=%d",
+			bus_client->name, level, rc);
+		return rc;
+	}
+
 	bus_client->curr_vote_level = level;
 
 	return 0;
@@ -85,10 +94,8 @@ static int cam_cpas_util_vote_bus_client_bw(
 	struct cam_cpas_bus_client *bus_client, uint64_t ab, uint64_t ib,
 	bool camnoc_bw, uint64_t *applied_ab, uint64_t *applied_ib)
 {
-	struct msm_bus_paths *path;
-	struct msm_bus_scale_pdata *pdata;
-	int idx = 0;
 	uint64_t min_camnoc_ib_bw = CAM_CPAS_AXI_MIN_CAMNOC_IB_BW;
+	int rc;
 
 	if (cam_min_camnoc_ib_bw > 0)
 		min_camnoc_ib_bw = (uint64_t)cam_min_camnoc_ib_bw * 1000000L;
@@ -101,28 +108,11 @@ static int cam_cpas_util_vote_bus_client_bw(
 		return -EINVAL;
 	}
 
-	if ((bus_client->num_usecases != 2) ||
-		(bus_client->num_paths != 1) ||
-		(bus_client->dyn_vote != true)) {
-		CAM_ERR(CAM_CPAS, "dynamic update not allowed %d %d %d",
-			bus_client->num_usecases, bus_client->num_paths,
-			bus_client->dyn_vote);
+	if (!bus_client->dyn_vote) {
+		CAM_ERR(CAM_CPAS, "dynamic update not allowed for [%s]",
+			bus_client->name);
 		return -EINVAL;
 	}
-
-	mutex_lock(&bus_client->lock);
-
-	if (bus_client->curr_vote_level > 1) {
-		CAM_ERR(CAM_CPAS, "curr_vote_level %d cannot be greater than 1",
-			bus_client->curr_vote_level);
-		mutex_unlock(&bus_client->lock);
-		return -EINVAL;
-	}
-
-	idx = bus_client->curr_vote_level;
-	idx = 1 - idx;
-	bus_client->curr_vote_level = idx;
-	mutex_unlock(&bus_client->lock);
 
 	if (camnoc_bw == true) {
 		if ((ab > 0) && (ab < CAM_CPAS_AXI_MIN_CAMNOC_AB_BW))
@@ -138,14 +128,18 @@ static int cam_cpas_util_vote_bus_client_bw(
 			ib = CAM_CPAS_AXI_MIN_MNOC_IB_BW;
 	}
 
-	pdata = bus_client->pdata;
-	path = &(pdata->usecase[idx]);
-	path->vectors[0].ab = ab;
-	path->vectors[0].ib = ib;
+	CAM_DBG(CAM_CPAS, "Bus client=[%s] :ab[%llu] ib[%llu]",
+		bus_client->name, ab, ib);
 
-	CAM_DBG(CAM_CPAS, "Bus client=[%d][%s] :ab[%llu] ib[%llu], index[%d]",
-		bus_client->client_id, bus_client->name, ab, ib, idx);
-	msm_bus_scale_client_update_request(bus_client->client_id, idx);
+	mutex_lock(&bus_client->lock);
+	rc = icc_set_bw(bus_client->icc_path, Bps_to_icc(ab), Bps_to_icc(ib));
+	mutex_unlock(&bus_client->lock);
+	if (rc) {
+		CAM_ERR(CAM_CPAS, "Bus client=[%s] bw vote failed, rc=%d",
+			bus_client->name, rc);
+		return rc;
+	}
+
 	if (applied_ab)
 		*applied_ab = ab;
 	if (applied_ib)
@@ -154,68 +148,94 @@ static int cam_cpas_util_vote_bus_client_bw(
 	return 0;
 }
 
+static int cam_cpas_util_get_bus_levels(struct device *dev,
+	struct device_node *dev_node, struct cam_cpas_bus_client *bus_client)
+{
+	int num_values, i, rc;
+
+	rc = of_property_read_u32(dev_node, "cam-ahb-num-cases",
+		&bus_client->num_usecases);
+	if (rc)
+		return rc;
+
+	num_values = of_property_count_u32_elems(dev_node, "cam-ahb-bw-KBps");
+	if (bus_client->num_usecases == 0 ||
+		bus_client->num_usecases > CAM_MAX_VOTE ||
+		num_values != bus_client->num_usecases * 2) {
+		CAM_ERR(CAM_CPAS, "Invalid ahb usecases %d values %d",
+			bus_client->num_usecases, num_values);
+		return -EINVAL;
+	}
+
+	bus_client->vote_kbps = devm_kcalloc(dev, bus_client->num_usecases,
+		sizeof(*bus_client->vote_kbps), GFP_KERNEL);
+	if (!bus_client->vote_kbps)
+		return -ENOMEM;
+
+	for (i = 0; i < bus_client->num_usecases; i++) {
+		rc = of_property_read_u32_index(dev_node, "cam-ahb-bw-KBps",
+			i * 2, &bus_client->vote_kbps[i].ab);
+		if (!rc)
+			rc = of_property_read_u32_index(dev_node,
+				"cam-ahb-bw-KBps", i * 2 + 1,
+				&bus_client->vote_kbps[i].ib);
+		if (rc)
+			return rc;
+	}
+
+	return 0;
+}
+
 static int cam_cpas_util_register_bus_client(
 	struct cam_hw_soc_info *soc_info, struct device_node *dev_node,
 	struct cam_cpas_bus_client *bus_client)
 {
-	struct msm_bus_scale_pdata *pdata = NULL;
-	uint32_t client_id;
+	struct device *dev = &soc_info->pdev->dev;
 	int rc;
 
-	pdata = msm_bus_pdata_from_node(soc_info->pdev,
-		dev_node);
-	if (!pdata) {
-		CAM_ERR(CAM_CPAS, "failed get_pdata");
-		return -EINVAL;
+	rc = of_property_read_string(dev_node, "cam-icc-path-names",
+		&bus_client->name);
+	if (rc) {
+		CAM_ERR(CAM_CPAS, "No icc path name in %pOF", dev_node);
+		return rc;
 	}
 
-	if ((pdata->num_usecases == 0) ||
-		(pdata->usecase[0].num_paths == 0)) {
-		CAM_ERR(CAM_CPAS, "usecase=%d", pdata->num_usecases);
-		rc = -EINVAL;
-		goto error;
+	bus_client->dyn_vote = !of_property_present(dev_node,
+		"cam-ahb-bw-KBps");
+	if (!bus_client->dyn_vote) {
+		rc = cam_cpas_util_get_bus_levels(dev, dev_node, bus_client);
+		if (rc) {
+			CAM_ERR(CAM_CPAS, "Invalid bus levels for %s, rc=%d",
+				bus_client->name, rc);
+			return rc;
+		}
 	}
 
-	client_id = msm_bus_scale_register_client(pdata);
-	if (!client_id) {
-		CAM_ERR(CAM_CPAS, "failed in register ahb bus client");
-		rc = -EINVAL;
-		goto error;
+	bus_client->icc_path = of_icc_get(dev, bus_client->name);
+	if (IS_ERR_OR_NULL(bus_client->icc_path)) {
+		rc = bus_client->icc_path ?
+			PTR_ERR(bus_client->icc_path) : -ENODEV;
+		CAM_ERR(CAM_CPAS, "Failed to get icc path %s, rc=%d",
+			bus_client->name, rc);
+		return rc;
 	}
 
-	bus_client->dyn_vote = of_property_read_bool(dev_node,
-		"qcom,msm-bus-vector-dyn-vote");
-
-	if (bus_client->dyn_vote && (pdata->num_usecases != 2)) {
-		CAM_ERR(CAM_CPAS, "Excess or less vectors %d",
-			pdata->num_usecases);
-		rc = -EINVAL;
-		goto fail_unregister_client;
+	rc = icc_set_bw(bus_client->icc_path, 0, 0);
+	if (rc) {
+		CAM_ERR(CAM_CPAS, "Initial vote failed for %s, rc=%d",
+			bus_client->name, rc);
+		icc_put(bus_client->icc_path);
+		return rc;
 	}
 
-	msm_bus_scale_client_update_request(client_id, 0);
-
-	bus_client->src = pdata->usecase[0].vectors[0].src;
-	bus_client->dst = pdata->usecase[0].vectors[0].dst;
-	bus_client->pdata = pdata;
-	bus_client->client_id = client_id;
-	bus_client->num_usecases = pdata->num_usecases;
-	bus_client->num_paths = pdata->usecase[0].num_paths;
 	bus_client->curr_vote_level = 0;
 	bus_client->valid = true;
-	bus_client->name = pdata->name;
 	mutex_init(&bus_client->lock);
 
-	CAM_DBG(CAM_CPAS, "Bus Client=[%d][%s] : src=%d, dst=%d",
-		bus_client->client_id, bus_client->name,
-		bus_client->src, bus_client->dst);
+	CAM_DBG(CAM_CPAS, "Bus Client=[%s] dyn_vote=%d", bus_client->name,
+		bus_client->dyn_vote);
 
 	return 0;
-fail_unregister_client:
-	msm_bus_scale_unregister_client(bus_client->client_id);
-error:
-	return rc;
-
 }
 
 static int cam_cpas_util_unregister_bus_client(
@@ -230,7 +250,8 @@ static int cam_cpas_util_unregister_bus_client(
 	else
 		cam_cpas_util_vote_bus_client_level(bus_client, 0);
 
-	msm_bus_scale_unregister_client(bus_client->client_id);
+	icc_put(bus_client->icc_path);
+	bus_client->icc_path = NULL;
 	bus_client->valid = false;
 
 	mutex_destroy(&bus_client->lock);
@@ -537,7 +558,7 @@ static int cam_cpas_util_translate_client_paths(
 			*path_data_type %= CAM_CPAS_MAX_GRAN_PATHS_PER_CLIENT;
 
 		if (*path_data_type >= CAM_CPAS_PATH_DATA_MAX) {
-			CAM_ERR(CAM_CPAS, "index Invalid: %d", path_data_type);
+			CAM_ERR(CAM_CPAS, "index Invalid: %d", *path_data_type);
 			return -EINVAL;
 		}
 	}
@@ -1159,9 +1180,9 @@ static int cam_cpas_util_apply_client_ahb_vote(struct cam_hw_info *cpas_hw,
 	mutex_lock(&ahb_bus_client->lock);
 	cpas_client->ahb_level = required_level;
 
-	CAM_DBG(CAM_CPAS, "Client=[%d][%s] required level[%d], curr_level[%d]",
-		ahb_bus_client->client_id, ahb_bus_client->name,
-		required_level, ahb_bus_client->curr_vote_level);
+	CAM_DBG(CAM_CPAS, "Client=[%s] required level[%d], curr_level[%d]",
+		ahb_bus_client->name, required_level,
+		ahb_bus_client->curr_vote_level);
 
 	if (required_level == ahb_bus_client->curr_vote_level)
 		goto unlock_bus_client;
@@ -1997,28 +2018,16 @@ static int cam_cpas_util_get_internal_ops(struct platform_device *pdev,
 static int cam_cpas_util_create_debugfs(
 	struct cam_cpas *cpas_core)
 {
-	int rc = 0;
-
 	cpas_core->dentry = debugfs_create_dir("camera_cpas", NULL);
 	if (!cpas_core->dentry)
 		return -ENOMEM;
 
-	if (!debugfs_create_bool("ahb_bus_scaling_disable",
+	debugfs_create_bool("ahb_bus_scaling_disable",
 		0644,
 		cpas_core->dentry,
-		&cpas_core->ahb_bus_scaling_disable)) {
-		CAM_ERR(CAM_CPAS,
-			"failed to create ahb_bus_scaling_disable entry");
-		rc = -ENOMEM;
-		goto err;
-	}
+		&cpas_core->ahb_bus_scaling_disable);
 
 	return 0;
-
-err:
-	debugfs_remove_recursive(cpas_core->dentry);
-	cpas_core->dentry = NULL;
-	return rc;
 }
 
 int cam_cpas_hw_probe(struct platform_device *pdev,

@@ -115,14 +115,23 @@ struct cam_cpas_client {
 };
 
 /**
+ * struct cam_cpas_bus_vote : Static bus vote level
+ *
+ * @ab: Average bandwidth in KBps
+ * @ib: Instantaneous bandwidth in KBps
+ *
+ */
+struct cam_cpas_bus_vote {
+	uint32_t ab;
+	uint32_t ib;
+};
+
+/**
  * struct cam_cpas_bus_client : Bus client information
  *
- * @src: Bus master/src id
- * @dst: Bus slave/dst id
- * @pdata: Bus pdata information
- * @client_id: Bus client id
- * @num_usecases: Number of use cases for this client
- * @num_paths: Number of paths for this client
+ * @icc_path: Interconnect path of this client
+ * @vote_kbps: Static vote levels, used when dyn_vote is false
+ * @num_usecases: Number of static vote levels
  * @curr_vote_level: current voted index
  * @dyn_vote: Whether dynamic voting enabled
  * @lock: Mutex lock used while voting on this client
@@ -131,12 +140,9 @@ struct cam_cpas_client {
  *
  */
 struct cam_cpas_bus_client {
-	int src;
-	int dst;
-	struct msm_bus_scale_pdata *pdata;
-	uint32_t client_id;
-	int num_usecases;
-	int num_paths;
+	struct icc_path *icc_path;
+	struct cam_cpas_bus_vote *vote_kbps;
+	uint32_t num_usecases;
 	unsigned int curr_vote_level;
 	bool dyn_vote;
 	struct mutex lock;
