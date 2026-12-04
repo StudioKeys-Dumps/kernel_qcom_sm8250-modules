@@ -1,4 +1,5 @@
 load(":module_mgr.bzl", "create_module_registry")
+load(":repo_paths.bzl", "modules_label")
 
 camera_modules = create_module_registry([":camera_headers"])
 
@@ -137,5 +138,10 @@ camera_modules.register(
         "cam_utils/cam_packet_util.c",
         "cam_utils/cam_soc_util.c",
         "cam_utils/cam_trace.c",
+    ],
+    deps = [
+        modules_label("qcom/opensource/synx-kernel-legacy:%b_msm_synx"),
+        modules_label("qcom/opensource/synx-kernel-legacy:synx_api_headers"),
+        modules_label("qcom/opensource/synx-kernel-legacy:uapi_headers"),
     ],
 )
