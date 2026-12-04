@@ -687,11 +687,10 @@ int create_pkt_cmd_session_set_property(
 	if (!pkt)
 		return -EINVAL;
 
-	pkt->size = sizeof(struct hfi_cmd_session_set_property_packet);
+	pkt->size = struct_size(pkt, rg_property_data, 1) + size;
 	pkt->packet_type = HFI_CMD_SESSION_SET_PROPERTY;
 	pkt->sid = sid;
 	pkt->num_properties = 1;
-	pkt->size += size;
 	pkt->rg_property_data[0] = ptype;
 	if (size && pdata)
 		memcpy(&pkt->rg_property_data[1], pdata, size);
