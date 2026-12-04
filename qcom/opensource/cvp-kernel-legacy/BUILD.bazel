@@ -1,0 +1,38 @@
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
+
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+
+ddk_headers(
+    name = "uapi_headers",
+    hdrs = glob(["include/uapi/**/*.h"]),
+    includes = ["include/uapi"],
+)
+
+ddk_headers(
+    name = "kernel_headers",
+    hdrs = glob(["include/media/*.h"]),
+    includes = ["include"],
+)
+
+ddk_headers(
+    name = "cvp_src_headers",
+    hdrs = glob(["*.h"]),
+    includes = ["."],
+)
+
+ddk_headers(
+    name = "cvp_headers",
+    hdrs = [
+        ":cvp_src_headers",
+        ":kernel_headers",
+        ":uapi_headers",
+    ],
+)
+
+load(":build/kona.bzl", "define_kona")
+
+define_kona()
