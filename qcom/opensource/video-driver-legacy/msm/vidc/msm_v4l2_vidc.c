@@ -3,6 +3,7 @@
  * Copyright (c) 2012-2021, The Linux Foundation. All rights reserved.
  */
 
+#include <linux/compat.h>
 #include <linux/debugfs.h>
 #include <linux/dma-mapping.h>
 #include <linux/init.h>
@@ -23,6 +24,7 @@
 #include "msm_vidc_resources.h"
 #include "vidc_hfi_api.h"
 #include "msm_v4l2_private.h"
+#include "msm_v4l2_compat.h"
 #include "msm_vidc_clocks.h"
 
 #define BASE_DEVICE_NUMBER 32
@@ -259,11 +261,21 @@ static unsigned int msm_v4l2_poll(struct file *filp,
 	return msm_vidc_poll((void *)vidc_inst, filp, pt);
 }
 
+static long msm_v4l2_ioctl(struct file *filp, unsigned int cmd,
+	unsigned long arg)
+{
+	if (in_compat_syscall() && msm_v4l2_is_compat_buf_ioctl(cmd))
+		return msm_v4l2_compat_buf_ioctl(get_vidc_inst(filp, NULL),
+			cmd, (void __user *)arg);
+
+	return video_ioctl2(filp, cmd, arg);
+}
+
 static const struct v4l2_file_operations msm_v4l2_vidc_fops = {
 	.owner = THIS_MODULE,
 	.open = msm_v4l2_open,
 	.release = msm_v4l2_close,
-	.unlocked_ioctl = video_ioctl2,
+	.unlocked_ioctl = msm_v4l2_ioctl,
 #ifdef CONFIG_COMPAT
 	.compat_ioctl32 = msm_v4l2_private,
 #endif

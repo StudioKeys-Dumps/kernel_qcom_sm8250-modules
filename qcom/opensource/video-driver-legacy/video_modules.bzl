@@ -10,6 +10,7 @@ video_modules.register(
     srcs = [
         "msm_v4l2_vidc.c",
         "msm_v4l2_private.c",
+        "msm_v4l2_compat.c",
         "msm_vidc_platform.c",
         "msm_vidc_common.c",
         "msm_vidc.c",
