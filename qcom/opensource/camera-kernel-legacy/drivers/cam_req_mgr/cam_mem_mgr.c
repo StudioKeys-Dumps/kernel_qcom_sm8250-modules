@@ -291,8 +291,8 @@ EXPORT_SYMBOL(cam_mem_get_cpu_buf);
 
 int cam_mem_mgr_cache_ops(struct cam_mem_cache_ops_cmd *cmd)
 {
+	struct dma_buf *dmabuf;
 	int rc = 0, idx;
-	uint32_t cache_dir;
 
 	if (!atomic_read(&cam_mem_mgr_state)) {
 		CAM_ERR(CAM_MEM, "failed. mem_mgr not initialized");
@@ -318,15 +318,19 @@ int cam_mem_mgr_cache_ops(struct cam_mem_cache_ops_cmd *cmd)
 		goto end;
 	}
 
+	dmabuf = tbl.bufq[idx].dma_buf;
 	switch (cmd->mem_cache_ops) {
 	case CAM_MEM_CLEAN_CACHE:
-		cache_dir = DMA_TO_DEVICE;
+		rc = dma_buf_end_cpu_access(dmabuf, DMA_TO_DEVICE);
 		break;
 	case CAM_MEM_INV_CACHE:
-		cache_dir = DMA_FROM_DEVICE;
+		rc = dma_buf_begin_cpu_access(dmabuf, DMA_FROM_DEVICE);
 		break;
 	case CAM_MEM_CLEAN_INV_CACHE:
-		cache_dir = DMA_BIDIRECTIONAL;
+		rc = dma_buf_end_cpu_access(dmabuf, DMA_BIDIRECTIONAL);
+		if (!rc)
+			rc = dma_buf_begin_cpu_access(dmabuf,
+				DMA_BIDIRECTIONAL);
 		break;
 	default:
 		CAM_ERR(CAM_MEM,
@@ -335,20 +339,9 @@ int cam_mem_mgr_cache_ops(struct cam_mem_cache_ops_cmd *cmd)
 		goto end;
 	}
 
-	rc = dma_buf_begin_cpu_access(tbl.bufq[idx].dma_buf,
-		(cmd->mem_cache_ops == CAM_MEM_CLEAN_INV_CACHE) ?
-		DMA_BIDIRECTIONAL : DMA_TO_DEVICE);
-	if (rc) {
-		CAM_ERR(CAM_MEM, "dma begin access failed rc=%d", rc);
-		goto end;
-	}
-
-	rc = dma_buf_end_cpu_access(tbl.bufq[idx].dma_buf,
-		cache_dir);
-	if (rc) {
-		CAM_ERR(CAM_MEM, "dma end access failed rc=%d", rc);
-		goto end;
-	}
+	if (rc)
+		CAM_ERR(CAM_MEM, "cache op %d failed rc=%d",
+			cmd->mem_cache_ops, rc);
 
 end:
 	mutex_unlock(&tbl.bufq[idx].q_lock);
