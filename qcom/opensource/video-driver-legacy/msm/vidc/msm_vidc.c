@@ -365,6 +365,37 @@ int msm_vidc_release_buffer(void *instance, int type, unsigned int index)
 }
 EXPORT_SYMBOL(msm_vidc_release_buffer);
 
+/* DMA-BUF heaps keep the requested capacity, ION rounded it to pages */
+static int msm_vidc_align_plane_length(struct msm_vidc_inst *inst,
+		struct v4l2_plane *plane)
+{
+	u32 aligned = ALIGN(plane->length, SZ_4K);
+	struct dma_buf *dbuf;
+	size_t size;
+
+	if (aligned == plane->length)
+		return 0;
+
+	dbuf = dma_buf_get(plane->reserved[MSM_VIDC_BUFFER_FD]);
+	if (IS_ERR(dbuf)) {
+		s_vpr_e(inst->sid, "qbuf: invalid buffer fd %u\n",
+			plane->reserved[MSM_VIDC_BUFFER_FD]);
+		return -EINVAL;
+	}
+	size = dbuf->size;
+	dma_buf_put(dbuf);
+
+	if (size < aligned) {
+		s_vpr_e(inst->sid,
+			"qbuf: buffer size not 4K aligned - %u (dmabuf %zu)\n",
+			plane->length, size);
+		return -EINVAL;
+	}
+
+	plane->length = aligned;
+	return 0;
+}
+
 int msm_vidc_qbuf(void *instance, struct v4l2_buffer *b)
 {
 	struct msm_vidc_inst *inst = instance;
@@ -378,11 +409,9 @@ int msm_vidc_qbuf(void *instance, struct v4l2_buffer *b)
 		return -EINVAL;
 	}
 
-	if (!IS_ALIGNED(b->m.planes[0].length, SZ_4K)) {
-		s_vpr_e(inst->sid, "qbuf: buffer size not 4K aligned - %u\n",
-			b->m.planes[0].length);
-		return -EINVAL;
-	}
+	rc = msm_vidc_align_plane_length(inst, &b->m.planes[0]);
+	if (rc)
+		return rc;
 
 	q = msm_comm_get_vb2q(inst, b->type);
 	if (!q) {
