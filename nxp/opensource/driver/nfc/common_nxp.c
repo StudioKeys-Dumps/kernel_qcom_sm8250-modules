@@ -75,6 +75,8 @@ static enum chip_types get_nfcc_chip_type_dl(struct nfc_dev *nfc_dev)
 		else if (rsp[FW_ROM_CODE_VER_OFFSET] == SN220_ROM_VER &&
 			rsp[FW_MAJOR_VER_OFFSET] == SN220_MAJOR_VER)
 			chip_type = CHIP_SN220;
+		else if (rsp[FW_ROM_CODE_VER_OFFSET] == PN553_ROM_VER)
+			chip_type = CHIP_PN553;
 
 		pr_debug("NxpDrv: %s:NFC Chip Type 0x%02x Rom Version 0x%02x FW Minor 0x%02x Major 0x%02x\n",
 			__func__, rsp[GET_VERSION_RSP_CHIP_TYPE_OFFSET],
@@ -261,8 +263,8 @@ static bool validate_download_gpio(struct nfc_dev *nfc_dev, enum chip_types chip
 	}
 
 	nfc_gpio = &nfc_dev->configs.gpio;
-	if (chip_type == CHIP_SN1XX) {
-		/* gpio should be configured for SN1xx */
+	if (chip_type == CHIP_SN1XX || chip_type == CHIP_PN553) {
+		/* gpio should be configured for SN1xx and PN553 */
 		status = gpio_is_valid(nfc_gpio->dwl_req);
 	} else if ((chip_type == CHIP_SN220) || (chip_type == CHIP_SN300)) {
 		/* gpio should not be configured for SN220, SN300 */
