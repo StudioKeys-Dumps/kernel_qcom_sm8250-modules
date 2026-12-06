@@ -44,6 +44,7 @@ def _define_target_modules(target, variant, registry, modules, config_options = 
             out = "{}.ko".format(module.name),
             deps = headers + [dep_formatter(dep) for dep in module.deps],
             local_defines = config_options,
+            copts = ["-fstrict-flex-arrays=1"],
         )
 
         submodule_rules.append(rule_name)
