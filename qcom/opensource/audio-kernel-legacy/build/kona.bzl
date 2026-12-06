@@ -32,6 +32,7 @@ def define_kona():
             "rx_macro_dlkm",
             "wcd938x_dlkm",
             "wcd938x_slave_dlkm",
+            "aw882xx_dlkm",
         ],
         config_options = [
             "CONFIG_SND_SOC_KONA",
@@ -71,5 +72,6 @@ def define_kona():
             "CONFIG_SND_EVENT",
             "CONFIG_VOICE_MHI",
             "CONFIG_DIGITAL_CDC_RSC_MGR",
+            "CONFIG_SND_SOC_AW882XX_TDM",
         ],
     )
