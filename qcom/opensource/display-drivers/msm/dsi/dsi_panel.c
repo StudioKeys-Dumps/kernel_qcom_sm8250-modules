@@ -6351,7 +6351,7 @@ static int dsi_panel_send_fps_pen_cmds_locked(struct dsi_panel *panel,
 	if (type >= DSI_CMD_SET_MAX || !priv_info->cmd_sets[type].count)
 		return 0;
 
-	rc = dsi_panel_tx_cmd_set(panel, type);
+	rc = dsi_panel_tx_cmd_set(panel, type, false);
 	if (rc)
 		DSI_ERR("[%s] failed to send cmd %d, rc=%d\n",
 			panel->name, type, rc);
