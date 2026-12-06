@@ -33518,6 +33518,12 @@ static const char * const mi2s_rx_vi_fb_tx_mux_text[] = {
 	"ZERO", "SENARY_TX"
 };
 
+#ifdef CONFIG_SND_SOC_AW882XX_TDM
+static const char * const tert_tdm_rx_vi_fb_tx_mux_text[] = {
+	"ZERO", "TERT_TDM_TX_0"
+};
+#endif
+
 static const char * const int4_mi2s_rx_vi_fb_tx_mono_mux_text[] = {
 	"ZERO", "INT5_MI2S_TX"
 };
@@ -33546,6 +33552,12 @@ static const int wsa_rx_0_vi_fb_tx_rch_value[] = {
 static const int mi2s_rx_vi_fb_tx_value[] = {
 	MSM_BACKEND_DAI_MAX, MSM_BACKEND_DAI_SENARY_MI2S_TX
 };
+
+#ifdef CONFIG_SND_SOC_AW882XX_TDM
+static const int tert_tdm_rx_vi_fb_tx_value[] = {
+	MSM_BACKEND_DAI_MAX, MSM_BACKEND_DAI_TERT_TDM_TX_0
+};
+#endif
 
 static const int int4_mi2s_rx_vi_fb_tx_mono_ch_value[] = {
 	MSM_BACKEND_DAI_MAX, MSM_BACKEND_DAI_INT5_MI2S_TX
@@ -33579,6 +33591,13 @@ static const struct soc_enum mi2s_rx_vi_fb_mux_enum =
 	SOC_VALUE_ENUM_DOUBLE(SND_SOC_NOPM, MSM_BACKEND_DAI_PRI_MI2S_RX, 0, 0,
 	ARRAY_SIZE(mi2s_rx_vi_fb_tx_mux_text),
 	mi2s_rx_vi_fb_tx_mux_text, mi2s_rx_vi_fb_tx_value);
+
+#ifdef CONFIG_SND_SOC_AW882XX_TDM
+static const struct soc_enum tert_tdm_rx_vi_fb_mux_enum =
+	SOC_VALUE_ENUM_DOUBLE(0, MSM_BACKEND_DAI_TERT_TDM_RX_0, 0, 0,
+	ARRAY_SIZE(tert_tdm_rx_vi_fb_tx_mux_text),
+	tert_tdm_rx_vi_fb_tx_mux_text, tert_tdm_rx_vi_fb_tx_value);
+#endif
 
 static const struct soc_enum int4_mi2s_rx_vi_fb_mono_ch_mux_enum =
 	SOC_VALUE_ENUM_DOUBLE(0, MSM_BACKEND_DAI_INT4_MI2S_RX, 0, 0,
@@ -33616,6 +33635,13 @@ static const struct snd_kcontrol_new mi2s_rx_vi_fb_mux =
 	SOC_DAPM_ENUM_EXT("PRI_MI2S_RX_VI_FB_MUX",
 	mi2s_rx_vi_fb_mux_enum, spkr_prot_get_vi_lch_port,
 	spkr_prot_put_vi_lch_port);
+
+#ifdef CONFIG_SND_SOC_AW882XX_TDM
+static const struct snd_kcontrol_new tert_tdm_rx_vi_fb_mux =
+	SOC_DAPM_ENUM_EXT("TERT_TDM_RX_VI_FB_MUX",
+	tert_tdm_rx_vi_fb_mux_enum, spkr_prot_get_vi_rch_port,
+	spkr_prot_put_vi_rch_port);
+#endif
 
 static const struct snd_kcontrol_new int4_mi2s_rx_vi_fb_mono_ch_mux =
 	SOC_DAPM_ENUM_EXT("INT4_MI2S_RX_VI_FB_MONO_CH_MUX",
@@ -34665,6 +34691,10 @@ static const struct snd_soc_dapm_widget msm_qdsp6_widgets_mi2s[] = {
 
 #ifndef CONFIG_TDM_DISABLE
 static const struct snd_soc_dapm_widget msm_qdsp6_widgets_tdm[] = {
+#ifdef CONFIG_SND_SOC_AW882XX_TDM
+	SND_SOC_DAPM_MUX("TERT_TDM_RX_VI_FB_MUX", SND_SOC_NOPM, 0, 0,
+				&tert_tdm_rx_vi_fb_mux),
+#endif
 	/* Frontend AIF */
 	/* Widget name equals to Front-End DAI name<Need confirmation>,
 	 * Stream name must contains substring of front-end dai name
@@ -37787,6 +37817,10 @@ static const struct snd_soc_dapm_route intercon_aux_pcm[] = {
 
 #ifndef CONFIG_TDM_DISABLE
 static const struct snd_soc_dapm_route intercon_tdm[] = {
+#ifdef CONFIG_SND_SOC_AW882XX_TDM
+	{"TERT_TDM_RX_0", NULL, "TERT_TDM_RX_VI_FB_MUX"},
+	{"TERT_TDM_RX_VI_FB_MUX", "TERT_TDM_TX_0", "TERT_TDM_TX_0"},
+#endif
 	/* incall */
 	{"PRI_TDM_RX_0 Audio Mixer", "MultiMedia1", "MM_DL1"},
 	{"PRI_TDM_RX_0 Audio Mixer", "MultiMedia2", "MM_DL2"},
