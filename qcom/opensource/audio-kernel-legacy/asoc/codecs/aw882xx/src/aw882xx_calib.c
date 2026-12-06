@@ -19,6 +19,10 @@
 #include <linux/slab.h>
 #include <linux/fs.h>
 #include <linux/miscdevice.h>
+#include <linux/cred.h>
+#include <linux/file.h>
+#include <linux/namei.h>
+#include <linux/uio.h>
 #include <linux/device.h>
 #include <linux/kernel.h>
 #include <linux/of.h>
@@ -54,112 +58,64 @@ static DEFINE_MUTEX(g_cali_lock);
 #endif
 
 #ifdef AW_CALI_STORE_EXAMPLE
- /*write cali to persist file example*/
 #define AWINIC_CALI_FILE  "/mnt/vendor/persist/audio/aw_cali.bin"
-/* write cali to data for miui */
-#ifndef CONFIG_FACTORY_BUILD
-#define AWINIC_CALI_FILE_MIUI "/data/vendor/cit/aw_cali.bin"
-#endif
 
 #define AW_INT_DEC_DIGIT 10
 
-static int aw_cali_write_cali_re_to_file(int32_t cali_re, int channel)
-{
-	struct file *fp = NULL;
-	char buf[50] = {0};
-	loff_t pos = 0;
-	char cali_file[128] = {0};
-#ifdef CONFIG_FACTORY_BUILD
-	snprintf(cali_file, sizeof(cali_file), AWINIC_CALI_FILE);
-#else
-	snprintf(cali_file, sizeof(cali_file), AWINIC_CALI_FILE_MIUI);
-#endif
-	pr_debug("%s: cali file path is %s\n", __func__, cali_file);
-	fp = filp_open(cali_file, O_RDWR | O_CREAT, 0644);
-	if (IS_ERR(fp)) {
-		pr_err("%s:channel:%d open %s failed!\n",
-		__func__, channel, cali_file);
-		return -EINVAL;
-	}
-
-	pos = AW_INT_DEC_DIGIT * channel;
-
-	snprintf(buf, sizeof(buf), "%10d", cali_re);
-
-	kernel_write(fp, buf, strlen(buf), &pos);
-
-	pr_info("%s: channel:%d buf:%s cali_re:%d\n",
-		__func__, channel, buf, cali_re);
-
-	filp_close(fp, NULL);
-	return 0;
-}
-
 static int aw_cali_get_read_cali_re(int32_t *cali_re, int channel)
 {
-	struct file *fp = NULL;
-	/*struct inode *node;*/
-	int f_size;
-	char *buf = NULL;
-	int32_t int_cali_re = 0;
-	loff_t pos = 0;
+	char buf[AW_INT_DEC_DIGIT + 1] = {0};
+	struct kvec vec = {
+		.iov_base = buf,
+		.iov_len = AW_INT_DEC_DIGIT,
+	};
+	loff_t pos = AW_INT_DEC_DIGIT * channel;
+	struct iov_iter iter;
+	struct path path;
+	struct file *fp;
+	ssize_t len;
+	int ret;
 
 	if (!cali_re) {
 		pr_err("%s: cali_re is NULL\n", __func__);
 		return -EINVAL;
 	}
 
-	fp = filp_open(AWINIC_CALI_FILE, O_RDONLY, 0);
+	/* filp_open and kernel_read are not part of the GKI symbol list */
+	ret = kern_path(AWINIC_CALI_FILE, LOOKUP_FOLLOW, &path);
+	if (ret) {
+		pr_err("%s: channel:%d lookup of %s failed: %d\n",
+			__func__, channel, AWINIC_CALI_FILE, ret);
+		return -EINVAL;
+	}
+
+	fp = dentry_open(&path, O_RDONLY, current_cred());
+	path_put(&path);
 	if (IS_ERR(fp)) {
-		pr_err("%s:channel:%d open %s failed!\n",
-			__func__, channel, AWINIC_CALI_FILE);
+		pr_err("%s: channel:%d open %s failed: %ld\n",
+			__func__, channel, AWINIC_CALI_FILE, PTR_ERR(fp));
 		return -EINVAL;
 	}
 
-	pos = AW_INT_DEC_DIGIT * channel;
+	iov_iter_kvec(&iter, ITER_DEST, &vec, 1, vec.iov_len);
+	len = vfs_iter_read(fp, &iter, &pos, 0);
+	fput(fp);
 
-	/*node = fp->f_dentry->d_inode;*/
-	/*f_size = node->i_size;*/
-	f_size = AW_INT_DEC_DIGIT;
-
-	buf = kzalloc(f_size + 1, GFP_ATOMIC);
-	if (!buf) {
-		pr_err("%s: channel:%d malloc mem %d failed!\n",
-			 __func__, channel, f_size);
-		filp_close(fp, NULL);
-		return -EINVAL;
-	}
-
-	kernel_read(fp, buf, f_size, &pos);
-
-	if (sscanf(buf, "%d", &int_cali_re) == 1)
-		*cali_re = int_cali_re;
-	else
+	if (len <= 0 || kstrtoint(strim(buf), 10, cali_re))
 		*cali_re = AW_ERRO_CALI_VALUE;
 
 	pr_info("%s: channel:%d buf:%s cali_re: %d\n",
 		__func__, channel, buf, *cali_re);
 
-	kfree(buf);
-	buf = NULL;
-	filp_close(fp, NULL);
-
-	return  0;
+	return 0;
 }
 #endif
 
 /*custom need add to set/get cali_re form/to nv*/
 int aw_cali_write_re_to_nvram(int32_t cali_re, int32_t channel)
 {
-#ifdef AW_CALI_STORE_EXAMPLE
-	if (channel >= AW_DEV_CH_MAX) {
-		pr_err("%s: unsupported channel [%d] \n", __func__, channel);
-		return -EINVAL;
-	}
-	return aw_cali_write_cali_re_to_file(cali_re, channel);
-#else
+	/* GKI modules cannot write files, leave storing it to userspace */
 	return 0;
-#endif
 }
 
 int aw882xx_cali_read_re_from_nvram(int32_t *cali_re, int32_t channel)
@@ -1271,7 +1227,7 @@ static void aw_cali_attr_deinit(struct aw_device *aw_dev)
 /*****************************attr   end***************************************************/
 
 /*****************************class node******************************************************/
-static ssize_t aw_cali_class_time_show(struct  class *class, struct class_attribute *attr, char *buf)
+static ssize_t aw_cali_class_time_show(const struct class *class, const struct class_attribute *attr, char *buf)
 {
 	ssize_t len = 0;
 
@@ -1281,8 +1237,8 @@ static ssize_t aw_cali_class_time_show(struct  class *class, struct class_attrib
 	return len;
 }
 
-static ssize_t aw_cali_class_time_store(struct class *class,
-					struct class_attribute *attr, const char *buf, size_t len)
+static ssize_t aw_cali_class_time_store(const struct class *class,
+					const struct class_attribute *attr, const char *buf, size_t len)
 {
 	int ret;
 	uint32_t time;
@@ -1306,7 +1262,7 @@ static ssize_t aw_cali_class_time_store(struct class *class,
 	return len;
 }
 
-static ssize_t aw_cali_class_cali_re_show(struct  class *class, struct class_attribute *attr, char *buf)
+static ssize_t aw_cali_class_cali_re_show(const struct class *class, const struct class_attribute *attr, char *buf)
 {
 	int ret, i;
 	struct list_head *dev_list = NULL;
@@ -1341,8 +1297,8 @@ static ssize_t aw_cali_class_cali_re_show(struct  class *class, struct class_att
 	return len;
 }
 
-static ssize_t aw_cali_class_cali_re_store(struct class *class,
-					struct class_attribute *attr, const char *buf, size_t len)
+static ssize_t aw_cali_class_cali_re_store(const struct class *class,
+					const struct class_attribute *attr, const char *buf, size_t len)
 {
 	int ret;
 	struct list_head *dev_list = NULL;
@@ -1365,7 +1321,7 @@ static ssize_t aw_cali_class_cali_re_store(struct class *class,
 	return len;
 }
 
-static ssize_t aw_cali_class_cali_f0_show(struct  class *class, struct class_attribute *attr, char *buf)
+static ssize_t aw_cali_class_cali_f0_show(const struct class *class, const struct class_attribute *attr, char *buf)
 {
 	int ret, i;
 	struct list_head *dev_list = NULL;
@@ -1400,8 +1356,8 @@ static ssize_t aw_cali_class_cali_f0_show(struct  class *class, struct class_att
 	return len;
 }
 
-static ssize_t aw_cali_class_cali_f0_store(struct class *class,
-				struct class_attribute *attr, const char *buf, size_t len)
+static ssize_t aw_cali_class_cali_f0_store(const struct class *class,
+				const struct class_attribute *attr, const char *buf, size_t len)
 {
 	int ret;
 	struct list_head *dev_list = NULL;
@@ -1420,7 +1376,7 @@ static ssize_t aw_cali_class_cali_f0_store(struct class *class,
 	return len;
 }
 
-static ssize_t aw_cali_class_f0_show(struct  class *class, struct class_attribute *attr, char *buf)
+static ssize_t aw_cali_class_f0_show(const struct class *class, const struct class_attribute *attr, char *buf)
 {
 	int ret, i;
 	struct list_head *dev_list = NULL;
@@ -1448,7 +1404,7 @@ static ssize_t aw_cali_class_f0_show(struct  class *class, struct class_attribut
 	return len;
 }
 
-static ssize_t aw_cali_class_re_show(struct  class *class, struct class_attribute *attr, char *buf)
+static ssize_t aw_cali_class_re_show(const struct class *class, const struct class_attribute *attr, char *buf)
 {
 	int ret, i;
 	struct list_head *dev_list = NULL;
@@ -1476,7 +1432,7 @@ static ssize_t aw_cali_class_re_show(struct  class *class, struct class_attribut
 	return len;
 }
 
-static ssize_t aw_class_re_range_show(struct  class *class, struct class_attribute *attr, char *buf)
+static ssize_t aw_class_re_range_show(const struct class *class, const struct class_attribute *attr, char *buf)
 {
 	int ret, i;
 	ssize_t len = 0;
@@ -1535,7 +1491,6 @@ static struct class_attribute class_att_re_range = \
 
 static struct class aw_cali_class = {
 	.name = "smartpa",
-	.owner = THIS_MODULE,
 };
 
 static void aw_cali_class_attr_init(struct aw_device *aw_dev)
