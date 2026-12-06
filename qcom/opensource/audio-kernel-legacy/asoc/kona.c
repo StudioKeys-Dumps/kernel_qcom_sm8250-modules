@@ -7267,6 +7267,53 @@ static const struct of_device_id kona_asoc_machine_of_match[]  = {
 	{},
 };
 
+#ifdef CONFIG_SND_SOC_AW882XX_TDM
+/* Four AW882xx amplifiers sharing the tertiary TDM bus, one slot each */
+static struct snd_soc_dai_link_component aw882xx_codecs[] = {
+	COMP_CODEC("aw882xx_smartpa.2-0034", "aw882xx-aif-2-34"),
+	COMP_CODEC("aw882xx_smartpa.2-0035", "aw882xx-aif-2-35"),
+	COMP_CODEC("aw882xx_smartpa.0-0036", "aw882xx-aif-0-36"),
+	COMP_CODEC("aw882xx_smartpa.0-0037", "aw882xx-aif-0-37"),
+};
+
+static struct snd_soc_dai_link_component aw882xx_vi_hostless_cpus[] = {
+	COMP_CPU("TERT_TDM_TX_0_HOSTLESS"),
+};
+
+static void msm_setup_aw882xx_links(struct device *dev,
+				    struct snd_soc_dai_link *links, int count)
+{
+	static const struct tdm_dev_config quad = { {0, 4, 8, 12, 0xFFFF} };
+	int i;
+
+	if (!of_property_read_bool(dev->of_node, "xiaomi,aw882xx-quad-tdm"))
+		return;
+
+	tert_tdm_dev_config[0][TDM_0] = quad;
+	tert_tdm_dev_config[1][TDM_0] = quad;
+
+	for (i = 0; i < count; i++) {
+		if (!links[i].name)
+			continue;
+
+		if (!strcmp(links[i].name, LPASS_BE_TERT_TDM_RX_0)) {
+			links[i].codecs = aw882xx_codecs;
+			links[i].num_codecs = ARRAY_SIZE(aw882xx_codecs);
+		} else if (!strcmp(links[i].name, "Tertiary MI2S TX_Hostless")) {
+			/* Speaker calibration captures the V/I feedback here */
+			links[i].name = "Tertiary TDM0 TX_Hostless";
+			links[i].stream_name = "Tertiary TDM0 Hostless Capture";
+			links[i].cpus = aw882xx_vi_hostless_cpus;
+		}
+	}
+}
+#else
+static void msm_setup_aw882xx_links(struct device *dev,
+				    struct snd_soc_dai_link *links, int count)
+{
+}
+#endif
+
 static struct snd_soc_card *populate_snd_card_dailinks(struct device *dev)
 {
 	struct snd_soc_card *card = NULL;
@@ -7416,6 +7463,7 @@ static struct snd_soc_card *populate_snd_card_dailinks(struct device *dev)
 					ARRAY_SIZE(msm_wcn_btfm_be_dai_links);
 			}
 		}
+		msm_setup_aw882xx_links(dev, msm_kona_dai_links, total_links);
 		dailink = msm_kona_dai_links;
 	} else if(!strcmp(match->data, "stub_codec")) {
 		card = &snd_soc_card_stub_msm;
