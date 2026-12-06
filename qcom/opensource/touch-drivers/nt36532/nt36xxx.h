@@ -213,9 +213,7 @@ struct nvt_ts_data {
 	struct work_struct set_touchfeature_work;
 #endif
 	int32_t irq_gpio;
-	uint32_t irq_flags;
 	int32_t reset_gpio;
-	uint32_t reset_flags;
 	struct mutex lock;
 	const struct nvt_ts_mem_map *mmap;
 	uint8_t hw_crc;
