@@ -42,6 +42,7 @@
 #define SN220_MAJOR_VER             0x01
 #define SN300_ROM_VER               0x02
 #define SN300_MAJOR_VER             0x20
+#define PN553_ROM_VER               0x11
 #define FW_ROM_CODE_VER_OFFSET      4
 #define FW_MAJOR_VER_OFFSET         7
 #define GET_VERSION_RSP_CHIP_TYPE_OFFSET	3
@@ -74,6 +75,7 @@ enum chip_types {
 	CHIP_SN1XX = 0x01,
 	CHIP_SN220 = 0x02,
 	CHIP_SN300 = 0xd3,
+	CHIP_PN553 = 0x41,
 	CHIP_UNKNOWN = 0xFF,
 };
 
