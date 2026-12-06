@@ -63,30 +63,11 @@ static DEFINE_MUTEX(g_cali_lock);
 
 #define AW_INT_DEC_DIGIT 10
 
-static void aw_fs_read(struct file *file, char *buf, size_t count, loff_t *pos)
-{
-#ifdef AW_KERNEL_VER_OVER_5_4_0
-	kernel_read(file, buf, count, pos);
-#else
-	vfs_read(file, buf, count, pos);
-#endif
-}
-
-static void aw_fs_write(struct file *file, char *buf, size_t count, loff_t *pos)
-{
-#ifdef AW_KERNEL_VER_OVER_5_4_0
-	kernel_write(file, buf, count, pos);
-#else
-	vfs_write(file, buf, count, pos);
-#endif
-}
-
 static int aw_cali_write_cali_re_to_file(int32_t cali_re, int channel)
 {
 	struct file *fp = NULL;
 	char buf[50] = {0};
 	loff_t pos = 0;
-	mm_segment_t fs;
 	char cali_file[128] = {0};
 #ifdef CONFIG_FACTORY_BUILD
 	snprintf(cali_file, sizeof(cali_file), AWINIC_CALI_FILE);
@@ -105,12 +86,7 @@ static int aw_cali_write_cali_re_to_file(int32_t cali_re, int channel)
 
 	snprintf(buf, sizeof(buf), "%10d", cali_re);
 
-	fs = get_fs();
-	set_fs(KERNEL_DS);
-
-	aw_fs_write(fp, buf, strlen(buf), &pos);
-
-	set_fs(fs);
+	kernel_write(fp, buf, strlen(buf), &pos);
 
 	pr_info("%s: channel:%d buf:%s cali_re:%d\n",
 		__func__, channel, buf, cali_re);
@@ -127,7 +103,6 @@ static int aw_cali_get_read_cali_re(int32_t *cali_re, int channel)
 	char *buf = NULL;
 	int32_t int_cali_re = 0;
 	loff_t pos = 0;
-	mm_segment_t fs;
 
 	if (!cali_re) {
 		pr_err("%s: cali_re is NULL\n", __func__);
@@ -155,12 +130,7 @@ static int aw_cali_get_read_cali_re(int32_t *cali_re, int channel)
 		return -EINVAL;
 	}
 
-	fs = get_fs();
-	set_fs(KERNEL_DS);
-
-	aw_fs_read(fp, buf, f_size, &pos);
-
-	set_fs(fs);
+	kernel_read(fp, buf, f_size, &pos);
 
 	if (sscanf(buf, "%d", &int_cali_re) == 1)
 		*cali_re = int_cali_re;
