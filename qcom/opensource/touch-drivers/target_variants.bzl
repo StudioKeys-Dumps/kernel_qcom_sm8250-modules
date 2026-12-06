@@ -5,6 +5,7 @@ targets = [
     "bengal",
     "canoe",
     "gen3auto",
+    "kona",
     "malabar",
     "monaco",
     "sun",

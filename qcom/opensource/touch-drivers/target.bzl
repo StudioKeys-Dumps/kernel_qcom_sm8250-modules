@@ -443,6 +443,21 @@ def define_monaco(t,v):
         ],
 )
 
+def define_kona(t,v):
+    define_target_variant_modules(
+        target = t,
+        variant = v,
+        registry = touch_driver_modules,
+        modules = [
+            "nt36532",
+        ],
+        config_options = [
+            "TOUCH_DLKM_ENABLE",
+            "CONFIG_ARCH_KONA",
+            "CONFIG_MSM_TOUCH",
+        ],
+)
+
 def define_touch_target():
     for (t, v) in get_all_variants():
         if t == "blair":
@@ -453,6 +468,8 @@ def define_touch_target():
             define_parrot(t, v)
         elif t == "malabar":
             define_malabar(t, v)
+        elif t == "kona":
+            define_kona(t, v)
         elif t == "lahaina":
             define_lahaina(t, v)
         elif t == "monaco":

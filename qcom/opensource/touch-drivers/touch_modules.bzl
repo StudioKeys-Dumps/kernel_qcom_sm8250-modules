@@ -90,6 +90,18 @@ module_entry(
     deps = ["qts"],
 )
 
+#define ddk_module() for nt36532
+module_entry(
+    name = "nt36532",
+    config_option = "CONFIG_TOUCHSCREEN_NT36532_HOSTDL_SPI",
+    srcs = [
+            "nt36532/nt36xxx.c",
+            "nt36532/nt36xxx_ext_proc.c",
+            "nt36532/nt36xxx_fw_update.c",
+            "nt36532/nt36xxx_mp_ctrlram.c"
+    ],
+)
+
 #define ddk_module() for focaltech_fts
 module_entry(
     name = "focaltech_fts",
