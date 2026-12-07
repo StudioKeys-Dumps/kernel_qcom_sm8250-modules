@@ -25,6 +25,7 @@
 #include <linux/of_gpio.h>
 #include <linux/of_irq.h>
 #include <linux/pinctrl/consumer.h>
+#include <linux/regulator/consumer.h>
 #include <uapi/linux/sched/types.h>
 #include "nt36xxx.h"
 
@@ -2948,6 +2949,48 @@ err_pinctrl_get:
 	return retval;
 }
 
+/* What the display driver asks for on the panel I/O supply */
+#define NVT_VDDIO_LOAD_UA	62000
+
+/*
+ * The controller is part of the panel and runs from its I/O supply, which the
+ * bootloader leaves on. Keep it on until the display driver powers the panel,
+ * or the controller is off by the time it is probed.
+ */
+static int nvt_vddio_hold(struct nvt_ts_data *ts)
+{
+	struct regulator *vddio;
+	int ret;
+
+	vddio = devm_regulator_get_optional(&ts->client->dev, "vddio");
+	if (IS_ERR(vddio))
+		return PTR_ERR(vddio) == -ENODEV ? 0 : PTR_ERR(vddio);
+
+	ret = regulator_set_load(vddio, NVT_VDDIO_LOAD_UA);
+	if (ret < 0)
+		return ret;
+
+	ret = regulator_enable(vddio);
+	if (ret) {
+		regulator_set_load(vddio, 0);
+		return ret;
+	}
+
+	ts->vddio = vddio;
+
+	return 0;
+}
+
+static void nvt_vddio_release(struct nvt_ts_data *ts)
+{
+	if (!ts->vddio)
+		return;
+
+	regulator_set_load(ts->vddio, 0);
+	regulator_disable(ts->vddio);
+	ts->vddio = NULL;
+}
+
 /*******************************************************
 Description:
 	Novatek touchscreen driver probe function.
@@ -3050,6 +3093,12 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 		}
 	} else {
 		NVT_ERR("Failed to init pinctrl\n");
+	}
+
+	ret = nvt_vddio_hold(ts);
+	if (ret) {
+		NVT_ERR("failed to enable vddio, ret=%d\n", ret);
+		goto err_vddio_failed;
 	}
 
 	//---request and config GPIOs---
@@ -3506,6 +3555,8 @@ err_chipvertrim_failed:
 	mutex_destroy(&ts->lock);
 	nvt_gpio_deconfig(ts);
 err_gpio_config_failed:
+	nvt_vddio_release(ts);
+err_vddio_failed:
 err_spi_setup:
 err_ckeck_full_duplex:
 	spi_set_drvdata(client, NULL);
@@ -3611,6 +3662,7 @@ static int32_t nvt_ts_remove(struct spi_device *client)
 	mutex_destroy(&ts->lock);
 
 	nvt_gpio_deconfig(ts);
+	nvt_vddio_release(ts);
 
 	if (ts->pen_support) {
 		if (ts->pen_input_dev) {
@@ -3968,6 +4020,8 @@ static void nvt_panel_notifier_callback(enum panel_event_notifier_tag tag,
 			}
 		} else {
 			NVT_LOG("unblank\n");
+			/* The display driver holds the supply from here on */
+			nvt_vddio_release(ts);
 			flush_workqueue(ts->event_wq);
 			queue_work(ts->event_wq, &ts->resume_work);
 		}
