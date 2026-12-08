@@ -4,10 +4,12 @@
  * Copyright (c) 2012-2020, The Linux Foundation. All rights reserved.
  */
 
-#include <linux/usb/usbpd.h>
 #include <linux/slab.h>
 #include <linux/device.h>
+#include <linux/usb/usbpd.h>
 #include <linux/delay.h>
+#include <linux/of_platform.h>
+#include <linux/usb/dwc3-msm.h>
 
 #include "dp_usbpd.h"
 #include "dp_debug.h"
@@ -67,6 +69,7 @@ struct dp_usbpd_private {
 	struct dp_usbpd dp_usbpd;
 	enum dp_usbpd_alt_mode alt_mode;
 	u32 dp_usbpd_config;
+	bool usb_dp_mode_set;
 };
 
 static const char *dp_usbpd_pin_name(u8 pin)
@@ -236,6 +239,47 @@ static void dp_usbpd_send_event(struct dp_usbpd_private *pd,
 	}
 }
 
+static int dp_usbpd_set_usb_dp_mode(struct dp_usbpd_private *pd,
+		bool connected)
+{
+	struct dp_hpd *hpd = &pd->dp_usbpd.base;
+	struct device_node *usb_node;
+	struct platform_device *usb_pdev;
+	int lanes = hpd->multi_func ? 2 : 4;
+	int timeout = 250;
+	int rc;
+
+	usb_node = of_parse_phandle(pd->dev->of_node, "usb-controller", 0);
+	if (!usb_node)
+		return 0;
+
+	usb_pdev = of_find_device_by_node(usb_node);
+	of_node_put(usb_node);
+	if (!usb_pdev) {
+		DP_ERR("unable to get usb pdev\n");
+		return -ENODEV;
+	}
+
+	while (timeout--) {
+		rc = dwc3_msm_set_dp_mode(&usb_pdev->dev, connected, lanes,
+				hpd->orientation, USB_C_DP_SID, 0,
+				hpd->hpd_high, hpd->hpd_irq);
+		if (rc != -EBUSY && rc != -EAGAIN)
+			break;
+
+		DP_WARN("USB busy, retry\n");
+		msleep(20);
+	}
+	platform_device_put(usb_pdev);
+
+	if (rc)
+		DP_ERR("failed to set usb dp mode: %d\n", rc);
+	else
+		pd->usb_dp_mode_set = connected;
+
+	return rc;
+}
+
 static void dp_usbpd_connect_cb(struct usbpd_svid_handler *hdlr,
 		bool peer_usb_comm)
 {
@@ -265,6 +309,9 @@ static void dp_usbpd_disconnect_cb(struct usbpd_svid_handler *hdlr)
 	pd->alt_mode = DP_USBPD_ALT_MODE_NONE;
 	pd->dp_usbpd.base.alt_mode_cfg_done = false;
 	DP_DEBUG("\n");
+
+	if (pd->usb_dp_mode_set)
+		dp_usbpd_set_usb_dp_mode(pd, false);
 
 	if (pd->dp_cb && pd->dp_cb->disconnect)
 		pd->dp_cb->disconnect(pd->dev);
@@ -415,6 +462,10 @@ static void dp_usbpd_response_cb(struct usbpd_svid_handler *hdlr, u8 cmd,
 			DP_ERR("failed to get SuperSpeed lanes\n");
 			break;
 		}
+
+		rc = dp_usbpd_set_usb_dp_mode(pd, true);
+		if (rc)
+			break;
 
 		if (pd->dp_cb && pd->dp_cb->configure)
 			pd->dp_cb->configure(pd->dev);

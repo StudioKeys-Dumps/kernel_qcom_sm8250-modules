@@ -18,6 +18,7 @@ def define_kona():
                     "CONFIG_DRM_MSM_DSI",
                     "CONFIG_DRM_MSM_DP",
                     "CONFIG_DRM_MSM_DP_MST",
+                    "CONFIG_DRM_MSM_DP_USBPD_LEGACY",
                     "CONFIG_QCOM_MDSS_DP_PLL",
                     "CONFIG_DSI_PARSER",
                     "CONFIG_DRM_SDE_WB",
@@ -29,5 +30,6 @@ def define_kona():
                     "CONFIG_THERMAL_OF",
                     "CONFIG_MDSS_HFI_ADAPTER",
                     "CONFIG_MDSS_HFI",
+                    "CONFIG_MSM_EXT_DISPLAY",
                 ],
             )

@@ -1,5 +1,5 @@
 load(":module_mgr.bzl", "create_module_registry")
-load(":repo_paths.bzl", "soc_label")
+load(":repo_paths.bzl", "modules_label", "soc_label")
 
 DSP_PATH = "dsp"
 IPC_PATH = "ipc"
@@ -399,6 +399,16 @@ audio_modules.register(
     deps = [
             ":%b_wcd_core_dlkm",
             ":%b_q6_dlkm",
+    ],
+)
+audio_modules.register(
+    name = "hdmi_dlkm",
+    path = ASOC_CODECS_PATH,
+    config_option = "CONFIG_SND_SOC_MSM_HDMI_CODEC_RX",
+    srcs = ["msm_hdmi_codec_rx.c"],
+    deps = [
+        modules_label("qcom/opensource/mm-drivers/msm_ext_display:%b_msm_ext_display"),
+        modules_label("qcom/opensource/mm-drivers/msm_ext_display:msm_ext_display_headers"),
     ],
 )
 audio_modules.register(
