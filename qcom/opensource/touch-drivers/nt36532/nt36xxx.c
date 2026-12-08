@@ -45,10 +45,6 @@
 #include <linux/jiffies.h>
 #endif /* #if NVT_TOUCH_ESD_PROTECT */
 
-#if WAKEUP_GESTURE && defined(CONFIG_TOUCHSCREEN_COMMON)
-#include <linux/input/tp_common.h>
-#endif
-
 #if NVT_TOUCH_ESD_PROTECT
 static struct delayed_work nvt_esd_check_work;
 static struct workqueue_struct *nvt_esd_check_wq;
@@ -106,15 +102,6 @@ static void nvt_all_para_recovery(void);
 #endif
 
 
-/*
- * The 4.19 Xiaomi display driver kept the power and reset of the TDDI panel
- * up while the display was off when double tap to wake was enabled. The 6.1
- * display driver has no such interface yet, so there is nobody to tell.
- */
-static void nvt_panel_doubleclick_enable(bool on)
-{
-}
-
 uint32_t ENG_RST_ADDR  = 0x7FFF80;
 uint32_t SPI_RD_FAST_ADDR = 0;	//read from dtsi
 
@@ -145,7 +132,7 @@ const uint16_t gesture_key_array[] = {
 };
 #endif
 
-#if WAKEUP_GESTURE && defined(CONFIG_TOUCHSCREEN_COMMON)
+#if WAKEUP_GESTURE
 static ssize_t double_tap_show(struct kobject *kobj,
 			       struct kobj_attribute *attr, char *buf)
 {
@@ -162,14 +149,27 @@ static ssize_t double_tap_store(struct kobject *kobj,
 	if (rc)
 		return -EINVAL;
 
+	/* Takes effect the next time the panel is blanked */
 	ts->db_wakeup = !!val;
 	return count;
 }
 
-static struct tp_common_ops double_tap_ops = {
-	.show = double_tap_show,
-	.store = double_tap_store,
-};
+static struct kobj_attribute double_tap_attr = __ATTR_RW(double_tap);
+
+/* /sys/touchpanel/double_tap, as provided by tp_common on 4.19 */
+static void nvt_double_tap_init(struct nvt_ts_data *ts)
+{
+	ts->touchpanel_kobj = kobject_create_and_add("touchpanel", NULL);
+	if (!ts->touchpanel_kobj ||
+	    sysfs_create_file(ts->touchpanel_kobj, &double_tap_attr.attr))
+		NVT_ERR("failed to create the double tap switch\n");
+}
+
+static void nvt_double_tap_deinit(struct nvt_ts_data *ts)
+{
+	kobject_put(ts->touchpanel_kobj);
+	ts->touchpanel_kobj = NULL;
+}
 #endif
 
 #ifdef CONFIG_MTK_SPI
@@ -2498,8 +2498,6 @@ static void nvt_set_gesture_mode(void)
 		ts->gesture_command_delayed = ts->db_wakeup;
 		NVT_LOG("Panel off, don't set dbclick gesture flag util panel on");
 		ts->db_wakeup = 0;
-	} else  if (ts->ic_state >= NVT_IC_RESUME_IN){
-		nvt_panel_doubleclick_enable(!!ts->db_wakeup);
 	}
 }
 
@@ -2523,7 +2521,6 @@ static int nvt_set_cur_value(int nvt_mode, int nvt_value)
 			ts->pen_bluetooth_connect = 0;
 
 		ts->db_wakeup = ts->db_wakeup & 0xFD; /* close off screen short hand by defalut */
-		nvt_panel_doubleclick_enable(!!ts->db_wakeup);
 		NVT_LOG("nvt_value is 0x%02X, pen status is %s, pen id is %d, pen_bluetooth_connect is %d, db_wakeup is 0x%02X",
 					nvt_value, (nvt_value >> 4) ? "connect":"disconnct", nvt_value & 0x0F, ts->pen_bluetooth_connect, ts->db_wakeup);
 #endif
@@ -3198,10 +3195,6 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 	}
 #endif
 
-#if WAKEUP_GESTURE && defined(CONFIG_TOUCHSCREEN_COMMON)
-	tp_common_set_double_tap_ops(&double_tap_ops);
-#endif
-
 	sprintf(ts->phys, "input/ts");
 	ts->input_dev->name = NVT_TS_NAME;
 	ts->input_dev->phys = ts->phys;
@@ -3454,6 +3447,10 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 	}
 #endif
 
+#if WAKEUP_GESTURE
+	nvt_double_tap_init(ts);
+#endif
+
 	bTouchIsAwake = 1;
 	NVT_LOG("end\n");
 
@@ -3592,6 +3589,10 @@ static int32_t nvt_ts_remove(struct spi_device *client)
 {
 	NVT_LOG("Removing driver...\n");
 
+#if WAKEUP_GESTURE
+	nvt_double_tap_deinit(ts);
+#endif
+
 #if defined(CONFIG_DRM_PANEL)
 	if (ts->notifier_cookie)
 		panel_event_notifier_unregister(ts->notifier_cookie);
@@ -3702,6 +3703,10 @@ static void nvt_ts_shutdown(struct spi_device *client)
 {
 	NVT_LOG("Shutdown driver...\n");
 
+#if WAKEUP_GESTURE
+	nvt_double_tap_deinit(ts);
+#endif
+
 	nvt_irq_enable(false);
 
 #if defined(CONFIG_DRM_PANEL)
@@ -3793,7 +3798,10 @@ static int32_t nvt_ts_suspend(struct device *dev)
 	pm_stay_awake(dev);
 	ts->ic_state = NVT_IC_SUSPEND_IN;
 
-	if (!ts->db_wakeup)
+	/* How to resume, db_wakeup can change until then */
+	ts->gesture_mode = ts->db_wakeup;
+
+	if (!ts->gesture_mode)
 		nvt_irq_enable(false);
 
 #if NVT_TOUCH_ESD_PROTECT
@@ -3808,7 +3816,7 @@ static int32_t nvt_ts_suspend(struct device *dev)
 
 	bTouchIsAwake = 0;
 
-	if (ts->db_wakeup & 0x01 || ts->db_wakeup & 0x02) {
+	if (ts->gesture_mode) {
 		/*---write command to enter "wakeup gesture mode"---*/
 		/*DoubleClick wakeup CMD was sent by display to meet timing*/
 
@@ -3818,7 +3826,7 @@ static int32_t nvt_ts_suspend(struct device *dev)
 
 		enable_irq_wake(ts->client->irq);
 
-		enable = (ts->db_wakeup & 0x02);
+		enable = (ts->gesture_mode & 0x02);
 		memset(buf, 0, sizeof(buf));
 		buf[0] = EVENT_MAP_HOST_CMD;
 		buf[1] = 0x7B;
@@ -3826,7 +3834,7 @@ static int32_t nvt_ts_suspend(struct device *dev)
 		msleep(250);
 		CTP_SPI_WRITE(ts->client, buf, 3);
 		NVT_LOG("%s pen wakeup gesture\n", enable ? "Enable" : "Disable");
-	} else if (ts->db_wakeup == 0) {
+	} else {
 		/*---write command to enter "deep sleep mode"---*/
 		buf[0] = EVENT_MAP_HOST_CMD;
 		buf[1] = 0x11;
@@ -3916,7 +3924,7 @@ static int32_t nvt_ts_resume(struct device *dev)
 	NVT_LOG("start\n");
 
 	ts->ic_state = NVT_IC_RESUME_IN;
-	if (!ts->db_wakeup) {
+	if (!ts->gesture_mode) {
 		if (ts->ts_pinctrl) {
 			ret = pinctrl_select_state(ts->ts_pinctrl, ts->pinctrl_state_active);
 			if (ret < 0) {
@@ -3945,9 +3953,11 @@ static int32_t nvt_ts_resume(struct device *dev)
 		}
 	}
 
-	if (!ts->db_wakeup) {
+	if (!ts->gesture_mode)
 		nvt_irq_enable(true);
-	}
+	else
+		disable_irq_wake(ts->client->irq);
+	ts->gesture_mode = 0;
 
 #if NVT_TOUCH_ESD_PROTECT
 	nvt_esd_check_enable(false);
@@ -3959,7 +3969,6 @@ static int32_t nvt_ts_resume(struct device *dev)
 
 	mutex_unlock(&ts->lock);
 
-	nvt_panel_doubleclick_enable(!!ts->db_wakeup);/*if true, dbclick work until next suspend*/
 	if (likely(ts->ic_state == NVT_IC_RESUME_IN)) {
 		ts->ic_state = NVT_IC_RESUME_OUT;
 	} else {
@@ -3969,7 +3978,6 @@ static int32_t nvt_ts_resume(struct device *dev)
 		ts->db_wakeup = ts->gesture_command_delayed;
 		ts->gesture_command_delayed = -1;
 		NVT_LOG("execute delayed command, set double click wakeup %d\n", ts->db_wakeup);
-		nvt_panel_doubleclick_enable(!!ts->db_wakeup);
 	}
 
 #ifdef CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE
@@ -4003,6 +4011,8 @@ static void nvt_panel_notifier_callback(enum panel_event_notifier_tag tag,
 			NVT_LOG("blank, type=%d\n", notification->notif_type);
 			flush_workqueue(ts->event_wq);
 			nvt_ts_suspend(&ts->client->dev);
+			/* Stay powered and out of reset to see the double tap */
+			notification->notif_data.keep_power = !!ts->gesture_mode;
 		}
 		break;
 	case DRM_PANEL_EVENT_UNBLANK:
