@@ -11,5 +11,6 @@ def define_kona():
         ],
         config_options = [
             "CONFIG_MSM_GLOBAL_SYNX",
+            "CONFIG_SPECTRA_XIAOMI_UAPI",
         ],
     )

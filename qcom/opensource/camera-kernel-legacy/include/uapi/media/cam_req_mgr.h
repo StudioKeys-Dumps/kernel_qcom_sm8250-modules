@@ -41,7 +41,11 @@
  * It includes both session and device handles
  */
 #define CAM_REQ_MGR_MAX_HANDLES           64
+#ifdef CONFIG_SPECTRA_XIAOMI_UAPI
+#define CAM_REQ_MGR_MAX_HANDLES_V2        182
+#else
 #define CAM_REQ_MGR_MAX_HANDLES_V2        128
+#endif
 #define MAX_LINKS_PER_SESSION             2
 
 /* V4L event type which user space will subscribe to */
@@ -243,7 +247,9 @@ struct cam_req_mgr_link_control {
 	int32_t session_hdl;
 	int32_t num_links;
 	int32_t reserved;
+#ifndef CONFIG_SPECTRA_XIAOMI_UAPI
 	int32_t init_timeout[MAX_LINKS_PER_SESSION];
+#endif
 	int32_t link_hdls[MAX_LINKS_PER_SESSION];
 };
 
@@ -286,7 +292,11 @@ struct cam_req_mgr_link_control {
 #define CAM_MEM_MMU_MAX_HANDLE                  16
 
 /* Maximum allowed buffers in existence */
+#ifdef CONFIG_SPECTRA_XIAOMI_UAPI
+#define CAM_MEM_BUFQ_MAX                        1536
+#else
 #define CAM_MEM_BUFQ_MAX                        1024
+#endif
 
 #define CAM_MEM_MGR_SECURE_BIT_POS              15
 #define CAM_MEM_MGR_HDL_IDX_SIZE                15

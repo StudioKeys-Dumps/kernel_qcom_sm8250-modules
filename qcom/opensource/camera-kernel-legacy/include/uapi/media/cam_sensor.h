@@ -346,8 +346,10 @@ struct cam_csiphy_info {
 	uint8_t     secure_mode;
 	uint64_t    settle_time;
 	uint64_t    data_rate;
+#ifndef CONFIG_SPECTRA_XIAOMI_UAPI
 	uint32_t    mipi_flags;
 	uint32_t    reserved;
+#endif
 } __attribute__((packed));
 
 /**

@@ -4035,9 +4035,11 @@ int cam_req_mgr_link_control(struct cam_req_mgr_link_control *control)
 			spin_lock_bh(&link->link_state_spin_lock);
 			link->state = CAM_CRM_LINK_STATE_READY;
 			spin_unlock_bh(&link->link_state_spin_lock);
+#ifndef CONFIG_SPECTRA_XIAOMI_UAPI
 			if (control->init_timeout[i])
 				link->skip_wd_validation = true;
 			init_timeout = (2 * control->init_timeout[i]);
+#endif
 			/* Start SOF watchdog timer */
 			rc = crm_timer_init(&link->watchdog,
 				(init_timeout + CAM_REQ_MGR_WATCHDOG_TIMEOUT),
