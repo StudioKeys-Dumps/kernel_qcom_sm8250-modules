@@ -5,6 +5,7 @@ targets = [
     "chora",
     "diwali",
     "gen3auto",
+    "kona",
     "lahaina",
     "malabar",
     "monaco",
