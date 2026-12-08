@@ -616,6 +616,24 @@ int msm_smem_free(struct msm_smem *smem, u32 sid)
 	return rc;
 };
 
+static int msm_smem_begin_cpu_access(struct dma_buf *dbuf,
+	enum dma_data_direction dir, unsigned long offset, unsigned long size)
+{
+	if (!dbuf->ops->begin_cpu_access_partial)
+		return dma_buf_begin_cpu_access(dbuf, dir);
+
+	return dma_buf_begin_cpu_access_partial(dbuf, dir, offset, size);
+}
+
+static int msm_smem_end_cpu_access(struct dma_buf *dbuf,
+	enum dma_data_direction dir, unsigned long offset, unsigned long size)
+{
+	if (!dbuf->ops->end_cpu_access_partial)
+		return dma_buf_end_cpu_access(dbuf, dir);
+
+	return dma_buf_end_cpu_access_partial(dbuf, dir, offset, size);
+}
+
 int msm_smem_cache_operations(struct dma_buf *dbuf,
 	enum smem_cache_ops cache_op, unsigned long offset,
 	unsigned long size, u32 sid)
@@ -633,15 +651,15 @@ int msm_smem_cache_operations(struct dma_buf *dbuf,
 	switch (cache_op) {
 	case SMEM_CACHE_CLEAN:
 	case SMEM_CACHE_CLEAN_INVALIDATE:
-		rc = dma_buf_end_cpu_access_partial(dbuf, DMA_FROM_DEVICE,
+		rc = msm_smem_end_cpu_access(dbuf, DMA_FROM_DEVICE,
 				offset, size);
 		if (rc)
 			break;
-		rc = dma_buf_begin_cpu_access_partial(dbuf, DMA_FROM_DEVICE,
+		rc = msm_smem_begin_cpu_access(dbuf, DMA_FROM_DEVICE,
 				offset, size);
 		break;
 	case SMEM_CACHE_INVALIDATE:
-		rc = dma_buf_begin_cpu_access_partial(dbuf, DMA_FROM_DEVICE,
+		rc = msm_smem_begin_cpu_access(dbuf, DMA_FROM_DEVICE,
 				offset, size);
 		break;
 	default:
