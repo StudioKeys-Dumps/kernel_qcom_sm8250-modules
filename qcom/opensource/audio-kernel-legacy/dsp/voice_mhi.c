@@ -353,7 +353,7 @@ static void voice_mhi_map_pcie_and_send(struct work_struct *work)
 
 	mutex_lock(&voice_mhi_lcl.mutex);
 	if (voice_mhi_lcl.mhi_dev) {
-		md = &voice_mhi_lcl.mhi_dev->dev;
+		md = voice_mhi_lcl.mhi_dev->mhi_cntrl->cntrl_dev;
 	} else {
 		pr_err("%s: MHI device handle is NULL\n", __func__);
 		goto err;
@@ -362,9 +362,9 @@ static void voice_mhi_map_pcie_and_send(struct work_struct *work)
 	phys_addr = voice_mhi_lcl.dev_info.phys_addr.base;
 	mem_size = voice_mhi_lcl.dev_info.iova_pcie.size;
 	if (md) {
-		iova = dma_map_resource(md->parent, phys_addr, mem_size,
+		iova = dma_map_resource(md, phys_addr, mem_size,
 					DMA_BIDIRECTIONAL, 0);
-		if (dma_mapping_error(md->parent, iova)) {
+		if (dma_mapping_error(md, iova)) {
 			pr_err("%s: dma_mapping_error\n", __func__);
 			goto err;
 		}
@@ -432,13 +432,14 @@ static void voice_mhi_pcie_down_callback(struct mhi_device *voice_mhi_dev)
 	mutex_lock(&voice_mhi_lcl.mutex);
 
 	if (voice_mhi_lcl.mhi_dev)
-		md = &voice_mhi_lcl.mhi_dev->dev;
+		md = voice_mhi_lcl.mhi_dev->mhi_cntrl->cntrl_dev;
 
 	VOICE_MHI_STATE_RESET(voice_mhi_lcl.voice_mhi_state, VOICE_MHI_SDX_UP);
 	iova = voice_mhi_lcl.dev_info.iova_pcie.base;
 
 	if (md)
-		dma_unmap_resource(md->parent, iova, PAGE_SIZE,
+		dma_unmap_resource(md, iova,
+				   voice_mhi_lcl.dev_info.iova_pcie.size,
 				   DMA_BIDIRECTIONAL, 0);
 
 	voice_mhi_lcl.mhi_dev = NULL;
