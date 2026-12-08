@@ -554,18 +554,16 @@ static void cam_flash_set_brightness(struct cam_flash_ctrl *flash_ctrl,
 			max_query_current_ma =
 				soc_private->torch_max_current[i] / UA_PER_MA;
 #endif
-			if ((flash_data->led_current_ma[i]) <=
-				max_query_current_ma)
-				curr = flash_data->led_current_ma[i];
-			else
-				curr = max_query_current_ma;
+			/* LED_FULL is the torch limit of the LED, not the available current */
+			max_current = soc_private->torch_max_current[i] / UA_PER_MA;
+			curr = min3(flash_data->led_current_ma[i], max_current,
+				(uint32_t)max_query_current_ma);
 			if (flash_ctrl->pmic_lcdev[i] != NULL) {
 				brightness =
-					LED_CURRENT_TO_BRIGHTNESS(
-						curr, (uint32_t)max_query_current_ma);
+					LED_CURRENT_TO_BRIGHTNESS(curr, max_current);
 				CAM_DBG(CAM_FLASH,
-					"Led_Torch[%d]: Current: %d max_qcurr: %d brightness: %d",
-					i, curr, max_query_current_ma, brightness);
+					"Led_Torch[%d]: Current: %d max_curr: %d max_qcurr: %d brightness: %d",
+					i, curr, max_current, max_query_current_ma, brightness);
 				led_set_brightness(flash_ctrl->pmic_lcdev[i], brightness);
 			}
 		}
