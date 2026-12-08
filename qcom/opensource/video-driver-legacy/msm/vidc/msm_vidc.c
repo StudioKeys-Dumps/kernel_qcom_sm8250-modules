@@ -473,6 +473,17 @@ unlock:
 }
 EXPORT_SYMBOL(msm_vidc_qbuf);
 
+/* vb2 clears END_OF_SUBFRAME, it shares the bit with V4L2_BUF_FLAG_IN_REQUEST */
+static void msm_vidc_restore_subframe_flag(struct vb2_queue *q,
+		struct v4l2_buffer *b)
+{
+	struct vb2_buffer *vb = vb2_get_buffer(q, b->index);
+
+	if (vb)
+		b->flags |= to_vb2_v4l2_buffer(vb)->flags &
+			V4L2_BUF_FLAG_END_OF_SUBFRAME;
+}
+
 int msm_vidc_dqbuf(void *instance, struct v4l2_buffer *b)
 {
 	struct msm_vidc_inst *inst = instance;
@@ -495,6 +506,8 @@ int msm_vidc_dqbuf(void *instance, struct v4l2_buffer *b)
 
 	mutex_lock(&q->lock);
 	rc = vb2_dqbuf(&q->vb2_bufq, b, true);
+	if (!rc)
+		msm_vidc_restore_subframe_flag(&q->vb2_bufq, b);
 	mutex_unlock(&q->lock);
 	if (rc == -EAGAIN) {
 		return rc;
