@@ -4,9 +4,9 @@
  * Copyright (c) 2012-2020, The Linux Foundation. All rights reserved.
  */
 
-#include <linux/usb/usbpd.h>
 #include <linux/slab.h>
 #include <linux/device.h>
+#include <linux/usb/usbpd.h>
 #include <linux/delay.h>
 #include <linux/of_platform.h>
 #include <linux/usb/dwc3-msm.h>

@@ -13,6 +13,9 @@
 
 struct device;
 
+#if IS_ENABLED(CONFIG_DRM_MSM_DP_USBPD_LEGACY)
+#include <linux/usb/usbpd.h>
+#else
 /**
  * enum dp_hpd_plug_orientation - plug orientation
  * @ORIENTATION_NONE:	Undefined or unspecified
@@ -24,6 +27,7 @@ enum dp_hpd_plug_orientation {
 	ORIENTATION_CC1,
 	ORIENTATION_CC2,
 };
+#endif
 
 /**
  * enum dp_hpd_type - dp hpd type
