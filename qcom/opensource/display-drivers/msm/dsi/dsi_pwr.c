@@ -116,6 +116,9 @@ static int dsi_pwr_parse_supply_node(struct dsi_parser_utils *utils,
 			regs->vregs[i].post_off_sleep = tmp;
 		}
 
+		regs->vregs[i].gesture_off = utils->read_bool(node,
+				"xiaomi,supply-gesture-off");
+
 		DSI_DEBUG("[%s] minv=%d maxv=%d, en_load=%d, dis_load=%d\n",
 			 regs->vregs[i].vreg_name,
 			 regs->vregs[i].min_voltage,
@@ -437,6 +440,34 @@ int dsi_pwr_enable_regulator(struct dsi_regulator_info *regs, bool enable)
 					DSI_ERR("failed to disable vregs\n");
 			}
 		}
+	}
+
+	return rc;
+}
+
+int dsi_pwr_gesture_regulator(struct dsi_regulator_info *regs, bool enable)
+{
+	struct dsi_regulator_info one = { .count = 1 };
+	int i, rc;
+
+	for (i = 0; i < regs->count; i++) {
+		one.vregs = &regs->vregs[enable ? i : regs->count - 1 - i];
+		if (!one.vregs->gesture_off)
+			continue;
+
+		rc = dsi_pwr_enable_vregs(&one, enable);
+		if (rc)
+			goto error;
+	}
+
+	return 0;
+
+error:
+	/* Only enabling fails, leave the regulators as they were */
+	while (--i >= 0) {
+		one.vregs = &regs->vregs[i];
+		if (one.vregs->gesture_off)
+			(void)dsi_pwr_enable_vregs(&one, false);
 	}
 
 	return rc;

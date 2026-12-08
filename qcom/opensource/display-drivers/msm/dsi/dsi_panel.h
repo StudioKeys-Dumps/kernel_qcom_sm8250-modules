@@ -299,6 +299,10 @@ struct dsi_panel {
 	atomic_t esd_recovery_pending;
 
 	bool skip_panel_off;
+	/* the touch controller asked to stay powered over the next power off */
+	bool keep_power;
+	/* the panel is blanked with the touch controller powered */
+	bool gesture_powered;
 	bool panel_initialized;
 	bool te_using_watchdog_timer;
 	bool disable_cesta_hw_sleep;

@@ -467,12 +467,16 @@ int dsi_panel_power_on(struct dsi_panel *panel, bool is_cont_splash)
 {
 	int rc = 0;
 
-	rc = dsi_pwr_enable_regulator(&panel->power_info, true);
+	if (panel->gesture_powered)
+		rc = dsi_pwr_gesture_regulator(&panel->power_info, true);
+	else
+		rc = dsi_pwr_enable_regulator(&panel->power_info, true);
 	if (rc) {
 		DSI_ERR("[%s] failed to enable vregs, rc=%d\n",
 				panel->name, rc);
 		goto exit;
 	}
+	panel->gesture_powered = false;
 
 	rc = dsi_panel_set_pinctrl_state(panel, true, is_cont_splash);
 	if (rc) {
@@ -518,11 +522,15 @@ int dsi_panel_power_off(struct dsi_panel *panel)
 		return rc;
 	}
 
+	panel->gesture_powered = panel->keep_power;
+	panel->keep_power = false;
+
 	if (gpio_is_valid(panel->reset_config.disp_en_gpio))
 		gpio_set_value(panel->reset_config.disp_en_gpio, 0);
 
 	if (gpio_is_valid(panel->reset_config.reset_gpio) &&
-					!panel->reset_gpio_always_on)
+					!panel->reset_gpio_always_on &&
+					!panel->gesture_powered)
 		gpio_set_value(panel->reset_config.reset_gpio, 0);
 
 	if (gpio_is_valid(panel->reset_config.lcd_mode_sel_gpio))
@@ -541,7 +549,10 @@ int dsi_panel_power_off(struct dsi_panel *panel)
 		       rc);
 	}
 
-	rc = dsi_pwr_enable_regulator(&panel->power_info, false);
+	if (panel->gesture_powered)
+		rc = dsi_pwr_gesture_regulator(&panel->power_info, false);
+	else
+		rc = dsi_pwr_enable_regulator(&panel->power_info, false);
 	if (rc)
 		DSI_ERR("[%s] failed to enable vregs, rc=%d\n",
 				panel->name, rc);

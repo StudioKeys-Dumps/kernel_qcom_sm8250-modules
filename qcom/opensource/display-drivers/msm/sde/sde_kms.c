@@ -1155,8 +1155,18 @@ static void _sde_kms_drm_check_dpms(struct drm_atomic_state *old_state,
 			notification.notif_data.old_fps = old_fps;
 			notification.notif_data.new_fps = new_fps;
 			notification.notif_data.early_trigger = is_pre_commit;
+			notification.notif_data.keep_power = false;
 			panel_event_notification_trigger(panel_type,
 					&notification);
+
+			if (is_pre_commit && new_mode == DRM_PANEL_EVENT_BLANK &&
+			    c_conn->connector_type == DRM_MODE_CONNECTOR_DSI) {
+				struct dsi_display *display = c_conn->display;
+
+				if (display && display->panel)
+					display->panel->keep_power =
+						notification.notif_data.keep_power;
+			}
 		}
 	}
 

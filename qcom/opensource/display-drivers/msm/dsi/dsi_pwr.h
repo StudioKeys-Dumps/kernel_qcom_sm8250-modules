@@ -42,6 +42,7 @@ struct dsi_vreg {
 	u32 post_on_sleep;
 	u32 pre_off_sleep;
 	u32 post_off_sleep;
+	bool gesture_off;
 };
 
 /**
@@ -88,6 +89,16 @@ int dsi_pwr_get_dt_vreg_data(struct device *dev,
  * return: error code in case of failure or 0 for success.
  */
 int dsi_pwr_enable_regulator(struct dsi_regulator_info *regs, bool enable);
+
+/**
+ * dsi_pwr_gesture_regulator() - switch the regulators that a panel does not
+ *                               need to detect wakeup gestures while blanked
+ * @regs:       Pointer to set of enabled regulators.
+ * @enable:     Enable/Disable regulators.
+ *
+ * return: error code in case of failure or 0 for success.
+ */
+int dsi_pwr_gesture_regulator(struct dsi_regulator_info *regs, bool enable);
 
 /**
  * dsi_pwr_panel_regulator_mode_set()
