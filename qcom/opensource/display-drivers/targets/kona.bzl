@@ -30,5 +30,6 @@ def define_kona():
                     "CONFIG_THERMAL_OF",
                     "CONFIG_MDSS_HFI_ADAPTER",
                     "CONFIG_MDSS_HFI",
+                    "CONFIG_MSM_EXT_DISPLAY",
                 ],
             )
