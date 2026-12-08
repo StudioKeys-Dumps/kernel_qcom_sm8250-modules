@@ -1,4 +1,4 @@
-load(":repo_paths.bzl", "modules_label")
+load(":repo_paths.bzl", "modules_label", "soc_label")
 load(":display_driver_build.bzl", "display_module_entry")
 
 display_driver_modules = display_module_entry([":display_drivers_headers"])
@@ -241,6 +241,9 @@ module_entry(
         ],
         "CONFIG_QCOM_SPEC_SYNC": [
             modules_label("qcom/opensource/mm-drivers/sync_fence:%b_sync_fence"),
+        ],
+        "CONFIG_DRM_MSM_DP_USBPD_LEGACY": [
+            soc_label("%b/drivers/usb/pd/usbpd"),
         ],
         "CONFIG_MSM_EXT_DISPLAY": [
             modules_label("qcom/opensource/mm-drivers/msm_ext_display:%b_msm_ext_display"),

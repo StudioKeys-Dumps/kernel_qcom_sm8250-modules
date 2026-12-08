@@ -18,6 +18,7 @@ def define_kona():
                     "CONFIG_DRM_MSM_DSI",
                     "CONFIG_DRM_MSM_DP",
                     "CONFIG_DRM_MSM_DP_MST",
+                    "CONFIG_DRM_MSM_DP_USBPD_LEGACY",
                     "CONFIG_QCOM_MDSS_DP_PLL",
                     "CONFIG_DSI_PARSER",
                     "CONFIG_DRM_SDE_WB",
