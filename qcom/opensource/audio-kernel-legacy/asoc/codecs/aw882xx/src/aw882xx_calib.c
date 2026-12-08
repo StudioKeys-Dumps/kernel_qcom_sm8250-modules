@@ -58,7 +58,7 @@ static DEFINE_MUTEX(g_cali_lock);
 #endif
 
 #ifdef AW_CALI_STORE_EXAMPLE
-#define AWINIC_CALI_FILE  "/mnt/vendor/persist/audio/aw_cali.bin"
+#define AWINIC_CALI_FILE  "/dev/audio_cali/aw_cali.bin"
 
 #define AW_INT_DEC_DIGIT 10
 
