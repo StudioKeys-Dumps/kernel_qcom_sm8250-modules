@@ -449,12 +449,14 @@ def define_kona(t,v):
         variant = v,
         registry = touch_driver_modules,
         modules = [
+            "xiaomi_touch",
             "nt36532",
         ],
         config_options = [
             "TOUCH_DLKM_ENABLE",
             "CONFIG_ARCH_KONA",
             "CONFIG_MSM_TOUCH",
+            "CONFIG_TOUCHSCREEN_SUPPORT_NEW_GAME_MODE",
         ],
 )
 

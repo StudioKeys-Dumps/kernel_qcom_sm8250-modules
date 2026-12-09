@@ -90,6 +90,15 @@ module_entry(
     deps = ["qts"],
 )
 
+#define ddk_module() for xiaomi_touch
+module_entry(
+    name = "xiaomi_touch",
+    config_option = "CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE",
+    srcs = [
+            "xiaomi/xiaomi_touch.c",
+    ],
+)
+
 #define ddk_module() for nt36532
 module_entry(
     name = "nt36532",
@@ -100,6 +109,7 @@ module_entry(
             "nt36532/nt36xxx_fw_update.c",
             "nt36532/nt36xxx_mp_ctrlram.c"
     ],
+    deps = ["xiaomi_touch"],
 )
 
 #define ddk_module() for focaltech_fts

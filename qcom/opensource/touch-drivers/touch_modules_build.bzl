@@ -61,6 +61,10 @@ def define_target_variant_modules(target, variant, registry, modules, config_opt
             soc_label("{}/drivers/virt/gunyah/gh_irq_lend".format(kernel_build)),
             soc_label("{}/drivers/virt/gunyah/gh_rm_drv".format(kernel_build)),
         ]
+    else:
+        socrepo_deps += [
+            soc_label("{}/drivers/power/supply/nuvolta/nu1665".format(kernel_build)),
+        ]
     if target in ("art-tuivm", "art-oemvm"):
         socrepo_deps.append(soc_label("{}/drivers/virt/gunyah/gunyah_crash_cleaner".format(kernel_build)))
 
