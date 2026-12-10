@@ -2486,7 +2486,8 @@ static void cnss_pci_dump_bl_sram_mem(struct cnss_pci_data *pci_priv)
 
 	sbl_log_size = (sbl_log_size > sbl_log_max_size ?
 			sbl_log_max_size : sbl_log_size);
-	if (sbl_log_start < sbl_log_def_start ||
+	if (!IS_ALIGNED(sbl_log_start, sizeof(u32)) ||
+	    sbl_log_start < sbl_log_def_start ||
 	    sbl_log_start > sbl_log_def_end ||
 	    (sbl_log_start + sbl_log_size) > sbl_log_def_end) {
 		cnss_pr_err("Invalid SBL log data\n");
