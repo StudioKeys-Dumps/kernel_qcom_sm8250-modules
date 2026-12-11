@@ -375,6 +375,7 @@ static int msm_pcm_prepare(struct snd_soc_component *component, struct snd_pcm_s
 		if (session_id)
 			voc_start_voice_call(session_id);
 	}
+	runtime->stop_threshold = runtime->boundary;
 	mutex_unlock(&prtd->lock);
 
 	return ret;
