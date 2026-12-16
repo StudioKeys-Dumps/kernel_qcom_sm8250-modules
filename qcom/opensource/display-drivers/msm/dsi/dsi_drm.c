@@ -5,6 +5,7 @@
  */
 
 
+#include <linux/version.h>
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_atomic.h>
 #include <drm/drm_edid.h>
@@ -181,8 +182,14 @@ static void dsi_convert_to_msm_mode(const struct dsi_display_mode *dsi_mode,
 		msm_mode->private_flags |= MSM_MODE_FLAG_SEAMLESS_DMS_VID;
 }
 
+#if (KERNEL_VERSION(6, 16, 0) <= LINUX_VERSION_CODE)
+static int dsi_bridge_attach(struct drm_bridge *bridge,
+			struct drm_encoder *encoder,
+			enum drm_bridge_attach_flags flags)
+#else
 static int dsi_bridge_attach(struct drm_bridge *bridge,
 			enum drm_bridge_attach_flags flags)
+#endif
 {
 	struct dsi_bridge *c_bridge = to_dsi_bridge(bridge);
 
@@ -1622,15 +1629,26 @@ struct dsi_bridge *dsi_drm_bridge_init(struct dsi_display *display,
 	int rc = 0;
 	struct dsi_bridge *bridge;
 
+#if (KERNEL_VERSION(6, 16, 0) <= LINUX_VERSION_CODE)
+	bridge = devm_drm_bridge_alloc(dev->dev, struct dsi_bridge,
+			base, &dsi_bridge_ops);
+	if (IS_ERR(bridge)) {
+		rc = PTR_ERR(bridge);
+		goto error;
+	}
+#else
 	bridge = kzalloc(sizeof(*bridge), GFP_KERNEL);
 	if (!bridge) {
 		rc = -ENOMEM;
 		goto error;
 	}
+#endif
 
 	bridge->display = display;
+#if (KERNEL_VERSION(6, 16, 0) > LINUX_VERSION_CODE)
 	bridge->base.funcs = &dsi_bridge_ops;
 	bridge->base.encoder = encoder;
+#endif
 
 	rc = drm_bridge_attach(encoder, &bridge->base, NULL,
 				DRM_BRIDGE_ATTACH_NO_CONNECTOR);
@@ -1641,14 +1659,18 @@ struct dsi_bridge *dsi_drm_bridge_init(struct dsi_display *display,
 
 	return bridge;
 error_free_bridge:
+#if (KERNEL_VERSION(6, 16, 0) > LINUX_VERSION_CODE)
 	kfree(bridge);
+#endif
 error:
 	return ERR_PTR(rc);
 }
 
 void dsi_drm_bridge_cleanup(struct dsi_bridge *bridge)
 {
+#if (KERNEL_VERSION(6, 16, 0) > LINUX_VERSION_CODE)
 	kfree(bridge);
+#endif
 }
 
 static bool is_valid_poms_switch(struct dsi_display_mode *mode_a,

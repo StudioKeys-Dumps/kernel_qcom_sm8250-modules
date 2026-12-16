@@ -4,6 +4,7 @@
  * Copyright (c) 2017-2021, The Linux Foundation. All rights reserved.
  */
 
+#include <linux/version.h>
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_atomic.h>
 #include <drm/drm_crtc.h>
@@ -59,8 +60,14 @@ void convert_to_drm_mode(const struct dp_display_mode *dp_mode,
 	drm_mode_set_name(drm_mode);
 }
 
+#if (KERNEL_VERSION(6, 16, 0) <= LINUX_VERSION_CODE)
+static int dp_bridge_attach(struct drm_bridge *dp_bridge,
+				struct drm_encoder *encoder,
+				enum drm_bridge_attach_flags flags)
+#else
 static int dp_bridge_attach(struct drm_bridge *dp_bridge,
 				enum drm_bridge_attach_flags flags)
+#endif
 {
 	struct dp_bridge *bridge = to_dp_bridge(dp_bridge);
 
@@ -692,16 +699,27 @@ int dp_drm_bridge_init(void *data, struct drm_encoder *encoder,
 	struct dp_display *display = data;
 	struct msm_drm_private *priv = NULL;
 
+#if (KERNEL_VERSION(6, 16, 0) <= LINUX_VERSION_CODE)
+	bridge = devm_drm_bridge_alloc(display->drm_dev->dev, struct dp_bridge,
+			base, &dp_bridge_ops);
+	if (IS_ERR(bridge)) {
+		rc = PTR_ERR(bridge);
+		goto error;
+	}
+#else
 	bridge = kzalloc(sizeof(*bridge), GFP_KERNEL);
 	if (!bridge) {
 		rc = -ENOMEM;
 		goto error;
 	}
+#endif
 
 	dev = display->drm_dev;
 	bridge->display = display;
+#if (KERNEL_VERSION(6, 16, 0) > LINUX_VERSION_CODE)
 	bridge->base.funcs = &dp_bridge_ops;
 	bridge->base.encoder = encoder;
+#endif
 
 	priv = dev->dev_private;
 
@@ -724,17 +742,21 @@ int dp_drm_bridge_init(void *data, struct drm_encoder *encoder,
 
 	return 0;
 error_free_bridge:
+#if (KERNEL_VERSION(6, 16, 0) > LINUX_VERSION_CODE)
 	kfree(bridge);
+#endif
 error:
 	return rc;
 }
 
 void dp_drm_bridge_deinit(void *data)
 {
+#if (KERNEL_VERSION(6, 16, 0) > LINUX_VERSION_CODE)
 	struct dp_display *display = data;
 	struct dp_bridge *bridge = display->bridge;
 
 	kfree(bridge);
+#endif
 }
 
 enum drm_mode_status dp_connector_mode_valid(struct drm_connector *connector,
