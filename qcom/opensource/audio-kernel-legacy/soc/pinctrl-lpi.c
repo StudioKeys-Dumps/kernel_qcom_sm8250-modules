@@ -7,6 +7,7 @@
 #include <linux/gpio.h>
 #include <linux/io.h>
 #include <linux/module.h>
+#include <linux/version.h>
 #include <linux/of.h>
 #include <linux/pinctrl/pinconf-generic.h>
 #include <linux/pinctrl/pinconf.h>
@@ -26,6 +27,10 @@
 
 #include "core.h"
 #include "pinctrl-utils.h"
+
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0))
+#define PIN_CONFIG_OUTPUT PIN_CONFIG_LEVEL
+#endif
 
 #define LPI_AUTO_SUSPEND_DELAY           100 /* delay in msec */
 #define LPI_AUTO_SUSPEND_DELAY_ERROR     1   /* delay in msec */
@@ -482,14 +487,14 @@ static int lpi_gpio_get(struct gpio_chip *chip, unsigned int pin)
 	return value;
 }
 
-static void lpi_gpio_set(struct gpio_chip *chip, unsigned int pin, int value)
+static int lpi_gpio_set(struct gpio_chip *chip, unsigned int pin, int value)
 {
 	struct lpi_gpio_state *state = gpiochip_get_data(chip);
 	unsigned long config;
 
 	config = pinconf_to_config_packed(PIN_CONFIG_OUTPUT, value);
 
-	lpi_config_set(state->ctrl, pin, &config, 1);
+	return lpi_config_set(state->ctrl, pin, &config, 1);
 }
 
 static int lpi_notifier_service_cb(struct notifier_block *this,

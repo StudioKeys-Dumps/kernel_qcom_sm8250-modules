@@ -2253,6 +2253,26 @@ static int msm_pcm_chmap_ctl_get(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
+static const struct snd_pcm_chmap_elem msm_pcm_std_chmaps[] = {
+	{ .channels = 1,
+	  .map = { SNDRV_CHMAP_MONO } },
+	{ .channels = 2,
+	  .map = { SNDRV_CHMAP_FL, SNDRV_CHMAP_FR } },
+	{ .channels = 4,
+	  .map = { SNDRV_CHMAP_FL, SNDRV_CHMAP_FR,
+		   SNDRV_CHMAP_RL, SNDRV_CHMAP_RR } },
+	{ .channels = 6,
+	  .map = { SNDRV_CHMAP_FL, SNDRV_CHMAP_FR,
+		   SNDRV_CHMAP_RL, SNDRV_CHMAP_RR,
+		   SNDRV_CHMAP_FC, SNDRV_CHMAP_LFE } },
+	{ .channels = 8,
+	  .map = { SNDRV_CHMAP_FL, SNDRV_CHMAP_FR,
+		   SNDRV_CHMAP_RL, SNDRV_CHMAP_RR,
+		   SNDRV_CHMAP_FC, SNDRV_CHMAP_LFE,
+		   SNDRV_CHMAP_SL, SNDRV_CHMAP_SR } },
+	{ }
+};
+
 static int msm_pcm_add_chmap_controls(struct snd_soc_pcm_runtime *rtd)
 {
 	struct snd_pcm *pcm = rtd->pcm;
@@ -2274,7 +2294,7 @@ static int msm_pcm_add_chmap_controls(struct snd_soc_pcm_runtime *rtd)
 		}
 
 		ret = snd_pcm_add_chmap_ctls(pcm, SNDRV_PCM_STREAM_PLAYBACK,
-					     snd_pcm_std_chmaps,
+					     msm_pcm_std_chmaps,
 					     PCM_FORMAT_MAX_NUM_CHANNEL_V8,
 					     (rtd->dai_link->id) | (SESSION_TYPE_RX << 8),
 					     &chmap_info);
@@ -2306,7 +2326,7 @@ static int msm_pcm_add_chmap_controls(struct snd_soc_pcm_runtime *rtd)
 		}
 
 		ret = snd_pcm_add_chmap_ctls(pcm, SNDRV_PCM_STREAM_CAPTURE,
-					     snd_pcm_std_chmaps,
+					     msm_pcm_std_chmaps,
 					     PCM_FORMAT_MAX_NUM_CHANNEL_V8,
 					     (rtd->dai_link->id) | (SESSION_TYPE_TX << 8),
 					     &chmap_info);
