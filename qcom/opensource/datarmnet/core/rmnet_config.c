@@ -15,6 +15,7 @@
  *
  */
 
+#include <linux/version.h>
 #include <net/sock.h>
 #include <linux/module.h>
 #include <linux/netlink.h>
@@ -203,10 +204,20 @@ static void rmnet_unregister_bridge(struct net_device *dev,
 	}
 }
 
+#if (KERNEL_VERSION(6, 15, 0) <= LINUX_VERSION_CODE)
+static int rmnet_newlink(struct net_device *dev,
+			 struct rtnl_newlink_params *params,
+			 struct netlink_ext_ack *extack)
+{
+	struct net *src_net = rtnl_newlink_link_net(params);
+	struct nlattr **data = params->data;
+	struct nlattr **tb = params->tb;
+#else
 static int rmnet_newlink(struct net *src_net, struct net_device *dev,
 			 struct nlattr *tb[], struct nlattr *data[],
 			 struct netlink_ext_ack *extack)
 {
+#endif
 	struct net_device *real_dev;
 	int mode = RMNET_EPMODE_VND;
 	struct rmnet_endpoint *ep;
