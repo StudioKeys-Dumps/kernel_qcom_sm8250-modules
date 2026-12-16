@@ -97,4 +97,4 @@ module_init(camera_init);
 module_exit(camera_exit);
 MODULE_DESCRIPTION("Spectra camera driver");
 MODULE_LICENSE("GPL v2");
-MODULE_IMPORT_NS(DMA_BUF);
+MODULE_IMPORT_NS("DMA_BUF");

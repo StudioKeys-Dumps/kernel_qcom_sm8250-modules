@@ -18,6 +18,7 @@
 #include <soc/qcom/of_common.h>
 
 #include "cam_io_util.h"
+#include "cam_gpio_compat.h"
 #include <uapi/media/cam_defs.h>
 
 #define NO_SET_RATE  -1
