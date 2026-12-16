@@ -49,13 +49,15 @@ static int msm_v4l2_open(struct file *filp)
 	struct msm_vidc_inst *vidc_inst;
 
 	trace_msm_v4l2_vidc_open_start("msm v4l2_open start");
-	vidc_inst = msm_vidc_open(core->id, vid_dev->type);
+	vidc_inst = msm_vidc_open(core->id, vid_dev->type, filp);
 	if (!vidc_inst) {
 		d_vpr_e("Failed to create instance, core: %d, type = %d\n",
 		core->id, vid_dev->type);
 		return -ENOMEM;
 	}
+#if (KERNEL_VERSION(6, 18, 0) > LINUX_VERSION_CODE)
 	clear_bit(V4L2_FL_USES_V4L2_FH, &vdev->flags);
+#endif
 	filp->private_data = &(vidc_inst->event_handler);
 	trace_msm_v4l2_vidc_open_end("msm v4l2_open end");
 	return 0;
@@ -209,6 +211,70 @@ static int msm_v4l2_queryctrl(struct file *file, void *fh,
 	return msm_vidc_query_ctrl((void *)vidc_inst, ctrl);
 }
 
+#if (KERNEL_VERSION(6, 17, 0) <= LINUX_VERSION_CODE)
+static int msm_v4l2_s_ext_ctrls(struct file *file, void *fh,
+	struct v4l2_ext_controls *ctrls)
+{
+	struct v4l2_control c;
+	u32 i;
+	int rc;
+
+	for (i = 0; i < ctrls->count; i++) {
+		c.id = ctrls->controls[i].id;
+		c.value = ctrls->controls[i].value;
+		rc = msm_v4l2_s_ctrl(file, fh, &c);
+		if (rc) {
+			ctrls->error_idx = i;
+			return rc;
+		}
+		ctrls->controls[i].value = c.value;
+	}
+
+	return 0;
+}
+
+static int msm_v4l2_g_ext_ctrls(struct file *file, void *fh,
+	struct v4l2_ext_controls *ctrls)
+{
+	struct v4l2_control c;
+	u32 i;
+	int rc;
+
+	for (i = 0; i < ctrls->count; i++) {
+		c.id = ctrls->controls[i].id;
+		c.value = ctrls->controls[i].value;
+		rc = msm_v4l2_g_ctrl(file, fh, &c);
+		if (rc) {
+			ctrls->error_idx = i;
+			return rc;
+		}
+		ctrls->controls[i].value = c.value;
+	}
+
+	return 0;
+}
+
+static int msm_v4l2_query_ext_ctrl(struct file *file, void *fh,
+	struct v4l2_query_ext_ctrl *qec)
+{
+	struct v4l2_queryctrl qc = { .id = qec->id };
+	int rc;
+
+	rc = msm_v4l2_queryctrl(file, fh, &qc);
+	if (rc)
+		return rc;
+
+	qec->type = V4L2_CTRL_TYPE_INTEGER;
+	qec->minimum = qc.minimum;
+	qec->maximum = qc.maximum;
+	qec->step = qc.step;
+	qec->default_value = qc.default_value;
+	qec->flags = qc.flags;
+
+	return 0;
+}
+#endif
+
 static int msm_v4l2_querymenu(struct file *file, void *fh,
 	struct v4l2_querymenu *qmenu)
 {
@@ -239,9 +305,15 @@ const struct v4l2_ioctl_ops msm_v4l2_ioctl_ops = {
 	.vidioc_dqbuf = msm_v4l2_dqbuf,
 	.vidioc_streamon = msm_v4l2_streamon,
 	.vidioc_streamoff = msm_v4l2_streamoff,
+#if (KERNEL_VERSION(6, 17, 0) <= LINUX_VERSION_CODE)
+	.vidioc_s_ext_ctrls = msm_v4l2_s_ext_ctrls,
+	.vidioc_g_ext_ctrls = msm_v4l2_g_ext_ctrls,
+	.vidioc_query_ext_ctrl = msm_v4l2_query_ext_ctrl,
+#else
 	.vidioc_s_ctrl = msm_v4l2_s_ctrl,
 	.vidioc_g_ctrl = msm_v4l2_g_ctrl,
 	.vidioc_queryctrl = msm_v4l2_queryctrl,
+#endif
 	.vidioc_querymenu = msm_v4l2_querymenu,
 	.vidioc_subscribe_event = msm_v4l2_subscribe_event,
 	.vidioc_unsubscribe_event = msm_v4l2_unsubscribe_event,
@@ -825,4 +897,4 @@ module_init(msm_vidc_init);
 module_exit(msm_vidc_exit);
 
 MODULE_LICENSE("GPL v2");
-MODULE_IMPORT_NS(DMA_BUF);
+MODULE_IMPORT_NS("DMA_BUF");

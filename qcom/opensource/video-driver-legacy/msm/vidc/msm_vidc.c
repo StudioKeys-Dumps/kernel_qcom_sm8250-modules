@@ -3,6 +3,7 @@
  * Copyright (c) 2012-2020, The Linux Foundation. All rights reserved.
  */
 
+#include <linux/version.h>
 #include <linux/dma-direction.h>
 #include <linux/sched.h>
 #include <linux/slab.h>
@@ -1224,12 +1225,22 @@ static void msm_vidc_buf_queue(struct vb2_buffer *vb2)
 	}
 }
 
+static void msm_vidc_wait_prepare(struct vb2_queue *q)
+{
+}
+
+static void msm_vidc_wait_finish(struct vb2_queue *q)
+{
+}
+
 static const struct vb2_ops msm_vidc_vb2q_ops = {
 	.queue_setup = msm_vidc_queue_setup,
 	.start_streaming = msm_vidc_start_streaming,
 	.buf_queue = msm_vidc_buf_queue,
 	.buf_cleanup = msm_vidc_cleanup_buffer,
 	.stop_streaming = msm_vidc_stop_streaming,
+	.wait_prepare = msm_vidc_wait_prepare,
+	.wait_finish = msm_vidc_wait_finish,
 };
 
 static inline int vb2_bufq_init(struct msm_vidc_inst *inst,
@@ -1259,12 +1270,17 @@ static inline int vb2_bufq_init(struct msm_vidc_inst *inst,
 }
 
 static int setup_event_queue(void *inst,
-				struct video_device *pvdev)
+				struct video_device *pvdev, struct file *filp)
 {
 	struct msm_vidc_inst *vidc_inst = (struct msm_vidc_inst *)inst;
 
 	v4l2_fh_init(&vidc_inst->event_handler, pvdev);
+#if (KERNEL_VERSION(6, 18, 0) <= LINUX_VERSION_CODE)
+	vidc_inst->filp = filp;
+	v4l2_fh_add(&vidc_inst->event_handler, filp);
+#else
 	v4l2_fh_add(&vidc_inst->event_handler);
+#endif
 
 	return 0;
 }
@@ -1454,7 +1470,7 @@ static struct msm_vidc_inst_smem_ops  msm_vidc_smem_ops = {
 	.smem_unmap_dma_buf = msm_smem_unmap_dma_buf,
 };
 
-void *msm_vidc_open(int core_id, int session_type)
+void *msm_vidc_open(int core_id, int session_type, struct file *filp)
 {
 	struct msm_vidc_inst *inst = NULL;
 	struct msm_vidc_core *core = NULL;
@@ -1563,7 +1579,7 @@ void *msm_vidc_open(int core_id, int session_type)
 		goto fail_bufq_output;
 	}
 
-	setup_event_queue(inst, &core->vdev[session_type].vdev);
+	setup_event_queue(inst, &core->vdev[session_type].vdev, filp);
 
 	mutex_lock(&core->lock);
 	list_add_tail(&inst->list, &core->instances);
@@ -1602,7 +1618,11 @@ fail_init:
 	list_del(&inst->list);
 	mutex_unlock(&core->lock);
 
+#if (KERNEL_VERSION(6, 18, 0) <= LINUX_VERSION_CODE)
+	v4l2_fh_del(&inst->event_handler, inst->filp);
+#else
 	v4l2_fh_del(&inst->event_handler);
+#endif
 	v4l2_fh_exit(&inst->event_handler);
 	vb2_queue_release(&inst->bufq[INPUT_PORT].vb2_bufq);
 fail_bufq_output:
@@ -1736,7 +1756,6 @@ int msm_vidc_destroy(struct msm_vidc_inst *inst)
 
 	msm_comm_ctrl_deinit(inst);
 
-	v4l2_fh_del(&inst->event_handler);
 	v4l2_fh_exit(&inst->event_handler);
 
 	DEINIT_MSM_VIDC_LIST(&inst->scratchbufs);
@@ -1809,6 +1828,13 @@ int msm_vidc_close(void *instance)
 	}
 
 	msm_comm_session_clean(inst);
+
+#if (KERNEL_VERSION(6, 18, 0) <= LINUX_VERSION_CODE)
+	v4l2_fh_del(&inst->event_handler, inst->filp);
+	inst->filp = NULL;
+#else
+	v4l2_fh_del(&inst->event_handler);
+#endif
 
 	kref_put(&inst->kref, close_helper);
 	return 0;

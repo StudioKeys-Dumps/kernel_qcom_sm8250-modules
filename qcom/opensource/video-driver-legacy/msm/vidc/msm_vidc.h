@@ -108,7 +108,7 @@ union msm_v4l2_cmd {
 	struct v4l2_encoder_cmd enc;
 };
 
-void *msm_vidc_open(int core_id, int session_type);
+void *msm_vidc_open(int core_id, int session_type, struct file *filp);
 int msm_vidc_close(void *instance);
 int msm_vidc_suspend(int core_id);
 int msm_vidc_querycap(void *instance, struct v4l2_capability *cap);
