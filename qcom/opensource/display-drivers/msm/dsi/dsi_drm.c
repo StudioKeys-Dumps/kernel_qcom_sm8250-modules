@@ -1414,6 +1414,7 @@ int dsi_conn_pre_kickoff(struct drm_connector *connector,
 	struct dsi_bridge *c_bridge;
 	struct dsi_display *disp = display;
 	struct dsi_display_mode_priv_info *priv_info;
+	bool queue_cmd_waits;
 	int rc;
 
 	if (!connector || !display || !params) {
@@ -1446,8 +1447,10 @@ int dsi_conn_pre_kickoff(struct drm_connector *connector,
 		if (disp->panel->last_refresh_rate == 60 &&
 		    c_bridge->dsi_mode.timing.refresh_rate != 120 &&
 		    priv_info->cmd_sets[DSI_CMD_SET_DISP_PEN_CLEAR].count) {
+			queue_cmd_waits = disp->queue_cmd_waits;
+			disp->queue_cmd_waits = false;
 			dsi_panel_send_fps_pen_cmds(disp->panel, 0, true);
-			sde_encoder_wait_for_event(encoder, MSM_ENC_VBLANK);
+			disp->queue_cmd_waits = queue_cmd_waits;
 			sde_encoder_wait_for_event(encoder, MSM_ENC_ACTIVE_REGION);
 		}
 	}
