@@ -5,7 +5,7 @@ load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
 
 def define_modules(target, variant):
     tv = "{}_{}".format(target, variant)
-    copts = []
+    copts = ["-Wno-missing-prototypes"]
     deps = []
     deps = [
         soc_label("all_headers"),

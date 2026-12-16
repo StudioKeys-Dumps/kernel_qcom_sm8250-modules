@@ -107,6 +107,7 @@ def define_modules(target, variant):
         ]
 
     ddk_module(
+        copts = ["-Wno-missing-prototypes"],
         name = "{}_gsim".format(kernel_build_variant),
         out = "gsim.ko",
         srcs = [
@@ -141,6 +142,7 @@ def define_modules(target, variant):
     mod_list.append("{}_gsim".format(kernel_build_variant))
 
     ddk_module(
+        copts = ["-Wno-missing-prototypes"],
         name = "{}_ipam".format(kernel_build_variant),
         out = "ipam.ko",
         srcs = [
@@ -312,6 +314,7 @@ def define_modules(target, variant):
     mod_list.append("{}_ipam".format(kernel_build_variant))
 
     ddk_module(
+        copts = ["-Wno-missing-prototypes"],
         name = "{}_ipanetm".format(kernel_build_variant),
         out = "ipanetm.ko",
         srcs = [
@@ -329,6 +332,7 @@ def define_modules(target, variant):
 
     if variant == "consolidate":
         ddk_module(
+            copts = ["-Wno-missing-prototypes"],
             name = "{}_ipatestm".format(kernel_build_variant),
             out = "ipatestm.ko",
             srcs = [

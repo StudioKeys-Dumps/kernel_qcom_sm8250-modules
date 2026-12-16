@@ -88,6 +88,7 @@ def _define_target_modules(target, variant, registry, modules, product = None, c
             out = "{}.ko".format(module.name),
             deps = deps,
             local_defines = options.keys(),
+            copts = ["-Wno-missing-prototypes"],
         )
 
         submodule_rules.append(rule_name)

@@ -27,7 +27,7 @@ def define_mem(target, variant):
          ],
         kernel_build = kernel_build,
         deps = deps_mem + [":rmnet_mem_uapi_headers"],
-        copts = ["-Wno-misleading-indentation"] + target_copts,
+        copts = ["-Wno-misleading-indentation", "-Wno-missing-prototypes"] + target_copts,
     )
 
     pkg_files(

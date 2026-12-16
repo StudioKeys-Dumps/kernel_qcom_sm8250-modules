@@ -8,19 +8,19 @@ load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
 
 ddk_headers(
     name = "uapi_headers",
-    hdrs = glob(["include/uapi/**/*.h"]),
+    hdrs = glob(["include/uapi/**/*.h"], allow_empty = True),
     includes = ["include/uapi"],
 )
 
 ddk_headers(
     name = "kernel_headers",
-    hdrs = glob(["include/media/*.h"]),
+    hdrs = glob(["include/media/*.h"], allow_empty = True),
     includes = ["include"],
 )
 
 ddk_headers(
     name = "cvp_src_headers",
-    hdrs = glob(["*.h"]),
+    hdrs = glob(["*.h"], allow_empty = True),
     includes = ["."],
 )
 

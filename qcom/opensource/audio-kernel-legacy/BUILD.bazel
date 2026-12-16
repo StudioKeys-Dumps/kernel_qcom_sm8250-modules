@@ -14,7 +14,7 @@ ddk_headers(
         "include/dsp/*.h",
         "include/ipc/*.h",
         "include/soc/*.h"
-    ]),
+    ], allow_empty = True),
     includes = ["include", "include/uapi"]
 )
 ddk_headers(
@@ -24,12 +24,12 @@ ddk_headers(
 	"include/uapi/**/*.h",
 	"include/uapi/**/**/**/*.h",
 	"include/**/**/**/**/*.h"
-    ]),
+    ], allow_empty = True),
     includes = ["include", "include/uapi", "include/uapi/audio"]
 )
 ddk_headers(
     name = "uapi_headers",
-    hdrs = glob(["include/uapi/**/*.h"]),
+    hdrs = glob(["include/uapi/**/*.h"], allow_empty = True),
     includes = ["include/uapi"]
 )
 ddk_headers(
@@ -40,13 +40,13 @@ ddk_headers(
         "dsp/**/*.h",
         "ipc/**/*.h",
         "soc/**/*.h"
-    ])
+    ], allow_empty = True)
 )
 ddk_headers(
     name = "audio_configs",
     hdrs = glob([
         "config/*.h"
-    ]),
+    ], allow_empty = True),
     includes = ["config"]
 )
 ddk_headers(

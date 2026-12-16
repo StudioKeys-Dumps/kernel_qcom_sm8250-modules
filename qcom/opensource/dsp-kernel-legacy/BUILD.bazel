@@ -12,7 +12,7 @@ ddk_headers(
         "dsp/*.h",
         "include/linux/*.h",
         "include/uapi/*.h",
-    ]),
+    ], allow_empty = True),
     includes = [
         "dsp",
         "include/linux",

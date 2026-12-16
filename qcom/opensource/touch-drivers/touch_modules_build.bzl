@@ -91,6 +91,7 @@ def define_target_variant_modules(target, variant, registry, modules, config_opt
             kernel_build = kernel_build_label,
             deps = deps + module_dep + registry.hdrs,
             local_defines = options.keys(),
+            copts = ["-Wno-missing-prototypes"],
         )
 
         all_module_rules.append(rule_name)

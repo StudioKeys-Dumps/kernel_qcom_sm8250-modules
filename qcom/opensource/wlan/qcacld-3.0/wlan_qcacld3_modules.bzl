@@ -2668,6 +2668,7 @@ def _define_module_for_target_variant_chipset(target, variant, chipset):
 
     copts.append("-Wunused-but-set-parameter")
     copts.append("-Wno-enum-compare")
+    copts.append("-Wno-missing-prototypes")
     copts.append("-include")
     copts.append("$(location :{}_grep_defines)".format(tvc))
 
@@ -2722,7 +2723,7 @@ def _define_module_for_target_variant_chipset(target, variant, chipset):
         cmd = "cat $(SRCS) > $@",
     )
 
-    srcs = native.glob(iglobs) + _fixed_srcs
+    srcs = native.glob(iglobs, allow_empty = True) + _fixed_srcs
 
     if target == "sdxkova" or target == "shikra":
         out = "wlan.ko"

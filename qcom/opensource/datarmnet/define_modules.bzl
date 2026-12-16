@@ -14,6 +14,7 @@ def _define_rmnet_ctl_mhi_module(target, variant):
     kernel_build_variant = "{}_{}".format(target, variant)
 
     ddk_module(
+        copts = ["-Wno-missing-prototypes"],
         name = "{}_rmnet_ctl".format(kernel_build_variant),
         out = "rmnet_ctl.ko",
         srcs = [
@@ -45,6 +46,7 @@ def define_rmnet_ctl_module(target, variant):
     kernel_build = soc_label("{}_base_kernel".format(kernel_build_variant))
 
     ddk_module(
+        copts = ["-Wno-missing-prototypes"],
         name = "{}_rmnet_ctl".format(kernel_build_variant),
         out = "rmnet_ctl.ko",
         srcs = [
@@ -165,6 +167,7 @@ def define_rmnet_core_module(target, variant):
         rmnet_local_defines += ["TRANSPORT_RMNET_MHI"]
 
     ddk_module(
+        copts = ["-Wno-missing-prototypes"],
         name = "{}_rmnet_core".format(kernel_build_variant),
         out = "rmnet_core.ko",
         srcs = rmnet_core_srcs,

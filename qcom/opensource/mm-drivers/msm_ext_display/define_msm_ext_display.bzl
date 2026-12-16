@@ -11,6 +11,7 @@ def _define_module(target, variant):
     kernel_build = soc_label("{}_base_kernel".format(tv))
 
     ddk_module(
+        copts = ["-Wno-missing-prototypes"],
         name = "{}_msm_ext_display".format(tv),
         srcs = ["src/msm_ext_display.c"],
         out = "msm_ext_display.ko",

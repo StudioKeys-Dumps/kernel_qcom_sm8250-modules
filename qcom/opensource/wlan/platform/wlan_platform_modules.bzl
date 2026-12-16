@@ -170,6 +170,7 @@ def _define_modules_for_target_variant(target, variant):
                     soc_label("{}/drivers/soc/qcom/minidump".format(tv)),
                 ]
         ddk_module(
+            copts = ["-Wno-missing-prototypes"],
             name = "{}_cnss2".format(tv),
             srcs = native.glob([
                 "cnss2/main.c",
@@ -181,7 +182,7 @@ def _define_modules_for_target_variant(target, variant):
                 "cnss2/genl.c",
                 "cnss2/*.h",
                 "cnss_utils/*.h",
-            ]),
+            ], allow_empty = True),
             includes = ["cnss", "cnss_utils"],
             kconfig = "cnss2/Kconfig",
             defconfig = defconfig,
@@ -234,7 +235,7 @@ def _define_modules_for_target_variant(target, variant):
                 "icnss2/genl.c",
                 "icnss2/*.h",
                 "cnss_utils/*.h",
-            ]),
+            ], allow_empty = True),
             includes = ["icnss2", "cnss_utils"],
             kconfig = "icnss2/Kconfig",
             copts = [],
@@ -263,6 +264,7 @@ def _define_modules_for_target_variant(target, variant):
     else:
         deps = [ kernel_header ]
     ddk_module(
+        copts = ["-Wno-missing-prototypes"],
         name = "{}_cnss_nl".format(tv),
         srcs = [
             "cnss_genl/cnss_nl.c",
@@ -280,11 +282,12 @@ def _define_modules_for_target_variant(target, variant):
     _define_platform_config_rule(module, target, variant)
     defconfig = ":{}/{}_defconfig_generate_{}".format(module, tv, variant)
     ddk_module(
+        copts = ["-Wno-missing-prototypes"],
         name = "{}_cnss_prealloc".format(tv),
         srcs = native.glob([
             "cnss_prealloc/cnss_prealloc.c",
             "cnss_utils/*.h",
-        ]),
+        ], allow_empty = True),
         includes = ["cnss_utils"],
         kconfig = "cnss_prealloc/Kconfig",
         defconfig = defconfig,
@@ -316,11 +319,12 @@ def _define_modules_for_target_variant(target, variant):
     _define_platform_config_rule(module, target, variant)
     defconfig = ":{}/{}_defconfig_generate_{}".format(module, tv, variant)
     ddk_module(
+        copts = ["-Wno-missing-prototypes"],
         name = "{}_cnss_utils".format(tv),
         srcs = native.glob([
             "cnss_utils/cnss_utils.c",
             "cnss_utils/*.h",
-        ]),
+        ], allow_empty = True),
         kconfig = "cnss_utils/Kconfig",
         defconfig = defconfig,
         out = "cnss_utils.ko",
@@ -338,13 +342,14 @@ def _define_modules_for_target_variant(target, variant):
     else:
         deps = [ kernel_header ]
     ddk_module(
+        copts = ["-Wno-missing-prototypes"],
         name = "{}_wlan_firmware_service".format(tv),
         srcs = native.glob([
             "cnss_utils/wlan_firmware_service_v01.c",
             "cnss_utils/device_management_service_v01.c",
             "cnss_utils/ip_multimedia_subsystem_private_service_v01.c",
             "cnss_utils/*.h",
-        ]),
+        ], allow_empty = True),
         kconfig = "cnss_utils/Kconfig",
         defconfig = defconfig,
         out = "wlan_firmware_service.ko",
@@ -365,12 +370,13 @@ def _define_modules_for_target_variant(target, variant):
         else:
             deps = [ kernel_header ]
     ddk_module(
+        copts = ["-Wno-missing-prototypes"],
         name = "{}_cnss_plat_ipc_qmi_svc".format(tv),
         srcs = native.glob([
             "cnss_utils/cnss_plat_ipc_qmi.c",
             "cnss_utils/cnss_plat_ipc_service_v01.c",
             "cnss_utils/*.h",
-        ]),
+        ], allow_empty = True),
         kconfig = "cnss_utils/Kconfig",
         defconfig = defconfig,
         out = "cnss_plat_ipc_qmi_svc.ko",
