@@ -12,6 +12,7 @@
 #include "kgsl_eventlog.h"
 #include "kgsl_trace.h"
 #include "kgsl_pwrctrl.h"
+#include <linux/version.h>
 #include <linux/msm_kgsl.h>
 #include <linux/sched/clock.h>
 #include <soc/qcom/msm_performance.h>
@@ -2266,8 +2267,10 @@ static void _print_syncobj(struct adreno_device *adreno_dev, struct kgsl_drawobj
 		bool signaled = test_bit(DMA_FENCE_FLAG_SIGNALED_BIT, &fence->flags);
 		char value[32] = "unknown";
 
+#if (KERNEL_VERSION(6, 16, 0) > LINUX_VERSION_CODE)
 		if (fence->ops->timeline_value_str)
 			fence->ops->timeline_value_str(fence, value, sizeof(value));
+#endif
 
 		dev_err(device->dev,
 			"dma fence[%d] signaled:%d kgsl:%d ctx:%llu seqno:%llu value:%s\n",
@@ -2681,7 +2684,7 @@ int adreno_hwsched_init(struct adreno_device *adreno_dev,
 	if (!hwsched->ctxt_bad)
 		return -ENOMEM;
 
-	adreno_dev->scheduler_worker = kthread_create_worker(0, "kgsl_hwsched");
+	adreno_dev->scheduler_worker = kthread_run_worker(0, "kgsl_hwsched");
 	if (IS_ERR(adreno_dev->scheduler_worker)) {
 		kfree(hwsched->ctxt_bad);
 		return PTR_ERR(adreno_dev->scheduler_worker);
