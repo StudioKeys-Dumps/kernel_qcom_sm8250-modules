@@ -472,6 +472,7 @@ static bool _dsi_bridge_mode_validate_and_fixup(struct drm_bridge *bridge,
 		(!(adj_mode->dsi_mode_flags & DSI_MODE_FLAG_POMS_TO_VID)) &&
 		(!(adj_mode->dsi_mode_flags & DSI_MODE_FLAG_POMS_TO_CMD)) &&
 		(!(adj_mode->dsi_mode_flags & DSI_MODE_FLAG_EMSYNC_FPS_SWITCH)) &&
+		crtc_state->active &&
 		(!crtc_state->active_changed ||
 		 display->is_cont_splash_enabled)) {
 			/* DMS on cmd and video mode use different flag. */
