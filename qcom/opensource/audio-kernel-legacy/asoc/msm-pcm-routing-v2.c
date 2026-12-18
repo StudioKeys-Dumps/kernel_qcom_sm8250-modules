@@ -3059,6 +3059,29 @@ static int msm_routing_put_audio_mixer(struct snd_kcontrol *kcontrol,
 	return 1;
 }
 #ifndef CONFIG_SA410M_DISABLE
+static bool msm_routing_listen_path_fixed(struct soc_mixer_control *mc)
+{
+	return mc->shift == MSM_BACKEND_DAI_VA_CDC_DMA_TX_0 &&
+	       mc->rshift >= MSM_FRONTEND_DAI_LSM1 &&
+	       mc->rshift <= MSM_FRONTEND_DAI_LSM8;
+}
+
+static void msm_routing_connect_listen_paths(struct snd_soc_component *component)
+{
+	struct snd_soc_dapm_widget *w;
+	struct snd_soc_dapm_path *p;
+
+	for_each_card_widgets(component->card, w) {
+		if (w->dapm != &component->dapm || w->id != snd_soc_dapm_mixer ||
+		    strncmp(w->name, "LSM", 3) || !strstr(w->name, " Mixer"))
+			continue;
+
+		snd_soc_dapm_widget_for_each_source_path(w, p)
+			if (!strcmp(p->source->name, "VA_CDC_DMA_TX_0"))
+				p->connect = 1;
+	}
+}
+
 static int msm_routing_get_listen_mixer(struct snd_kcontrol *kcontrol,
 				struct snd_ctl_elem_value *ucontrol)
 {
@@ -3091,13 +3114,17 @@ static int msm_routing_put_listen_mixer(struct snd_kcontrol *kcontrol,
 	if (ucontrol->value.integer.value[0]) {
 		if (msm_pcm_routing_route_is_set(mc->shift, mc->rshift) == false)
 			msm_pcm_routing_process_audio(mc->shift, mc->rshift, 1);
+		if (msm_routing_listen_path_fixed(mc))
+			snd_soc_dapm_mixer_update_power(widget->dapm,
+							kcontrol, 0, update);
 		snd_soc_dapm_mixer_update_power(widget->dapm,
 						kcontrol, 1, update);
 	} else if (!ucontrol->value.integer.value[0]) {
 		if (msm_pcm_routing_route_is_set(mc->shift, mc->rshift) == true)
 			msm_pcm_routing_process_audio(mc->shift, mc->rshift, 0);
-		snd_soc_dapm_mixer_update_power(widget->dapm,
-						kcontrol, 0, update);
+		if (!msm_routing_listen_path_fixed(mc))
+			snd_soc_dapm_mixer_update_power(widget->dapm,
+							kcontrol, 0, update);
 	}
 
 	return 1;
@@ -44210,6 +44237,9 @@ static int msm_routing_probe(struct snd_soc_component *component)
 	snd_soc_dapm_add_routes_tdm(component);
 	snd_soc_dapm_add_routes_mi2s(component);
 	snd_soc_dapm_add_routes_aux_pcm(component);
+#ifndef CONFIG_SA410M_DISABLE
+	msm_routing_connect_listen_paths(component);
+#endif
 	snd_soc_dapm_new_widgets(component->dapm.card);
 #ifndef CONFIG_SA410M_DISABLE
 	snd_soc_add_component_controls(component, lsm_controls,
