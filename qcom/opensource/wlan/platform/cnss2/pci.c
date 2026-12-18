@@ -4167,8 +4167,9 @@ static int cnss_qca6290_powerup(struct cnss_pci_data *pci_priv)
 	int ret = 0;
 	struct cnss_plat_data *plat_priv = pci_priv->plat_priv;
 	unsigned int timeout;
-	bool mhi_force_power_off = false;
-	int retry = 0, bt_en_gpio = plat_priv->pinctrl_info.bt_en_gpio;
+	bool mhi_force_power_off = false, retry_mhi = false;
+	int retry = 0, mhi_retry = 0;
+	int bt_en_gpio = plat_priv->pinctrl_info.bt_en_gpio;
 	int sw_ctrl_gpio = plat_priv->pinctrl_info.sw_ctrl_gpio;
 	int wlan_sw_ctrl_gpio = plat_priv->pinctrl_info.wlan_sw_ctrl_gpio;
 
@@ -4256,6 +4257,13 @@ power_on_done:
 	ret = cnss_pci_start_mhi(pci_priv);
 	if (ret) {
 		cnss_fatal_err("Failed to start MHI, err = %d\n", ret);
+		if (test_bit(CNSS_DRIVER_RECOVERY, &plat_priv->driver_state) &&
+		    !pci_priv->pci_link_down_ind &&
+		    mhi_retry++ < POWER_ON_RETRY_MAX_TIMES) {
+			mhi_force_power_off = true;
+			retry_mhi = true;
+			goto stop_mhi;
+		}
 		if (!test_bit(CNSS_DEV_ERR_NOTIFY, &plat_priv->driver_state) &&
 		    !pci_priv->pci_link_down_ind && timeout) {
 			if (test_bit(CNSS_DRIVER_RECOVERY, &plat_priv->driver_state)) {
@@ -4301,6 +4309,12 @@ stop_mhi:
 	cnss_pci_deinit_mhi(pci_priv);
 power_off:
 	cnss_power_off_device(plat_priv);
+	if (retry_mhi) {
+		retry_mhi = false;
+		cnss_pr_info("Retry to start MHI #%d\n", mhi_retry);
+		msleep(POWER_ON_RETRY_DELAY_MS * mhi_retry);
+		goto retry;
+	}
 out:
 	return ret;
 }
