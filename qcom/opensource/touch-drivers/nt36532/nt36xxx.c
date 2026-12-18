@@ -230,6 +230,125 @@ static void nvt_irq_enable(bool enable)
 	NVT_LOG("enable=%d, desc->depth=%d\n", enable, desc->depth);
 }
 
+#if WAKEUP_GESTURE
+static void nvt_lid_work(struct work_struct *work)
+{
+	uint8_t buf[2] = { EVENT_MAP_HOST_CMD, 0x11 };
+
+	mutex_lock(&ts->lock);
+
+	if (!ts->lid_closed || bTouchIsAwake || !ts->gesture_mode)
+		goto out;
+
+	if (ts->dev_pm_suspend &&
+	    !wait_for_completion_timeout(&ts->dev_pm_suspend_completion,
+					 msecs_to_jiffies(500))) {
+		NVT_ERR("system(spi) can't finished resuming procedure, skip it\n");
+		goto out;
+	}
+
+	NVT_LOG("lid closed, leave the wakeup gesture mode\n");
+	disable_irq_wake(ts->client->irq);
+	if (ts->irq_enabled) {
+		disable_irq_nosync(ts->client->irq);
+		ts->irq_enabled = false;
+	}
+	CTP_SPI_WRITE(ts->client, buf, 2);
+	if (ts->ts_pinctrl)
+		pinctrl_select_state(ts->ts_pinctrl, ts->pinctrl_state_suspend);
+	ts->gesture_mode = 0;
+out:
+	mutex_unlock(&ts->lock);
+}
+
+static void nvt_lid_event(struct input_handle *handle, unsigned int type,
+			  unsigned int code, int value)
+{
+	if (type != EV_SW || code != SW_LID)
+		return;
+
+	ts->lid_closed = !!value;
+	if (ts->lid_closed) {
+		pm_wakeup_event(&ts->input_dev->dev, 1000);
+		queue_work(ts->event_wq, &ts->lid_work);
+	}
+}
+
+static int nvt_lid_connect(struct input_handler *handler,
+			   struct input_dev *dev,
+			   const struct input_device_id *id)
+{
+	struct input_handle *handle;
+	int ret;
+
+	if (strcmp(dev->name, "gpio-keys"))
+		return -ENODEV;
+
+	handle = kzalloc(sizeof(*handle), GFP_KERNEL);
+	if (!handle)
+		return -ENOMEM;
+
+	handle->dev = dev;
+	handle->handler = handler;
+	handle->name = "nvt_lid";
+
+	ret = input_register_handle(handle);
+	if (ret)
+		goto err_free;
+
+	ret = input_open_device(handle);
+	if (ret)
+		goto err_unregister;
+
+	ts->lid_closed = test_bit(SW_LID, dev->sw);
+	return 0;
+
+err_unregister:
+	input_unregister_handle(handle);
+err_free:
+	kfree(handle);
+	return ret;
+}
+
+static void nvt_lid_disconnect(struct input_handle *handle)
+{
+	input_close_device(handle);
+	input_unregister_handle(handle);
+	kfree(handle);
+	ts->lid_closed = false;
+}
+
+static const struct input_device_id nvt_lid_ids[] = {
+	{
+		.flags = INPUT_DEVICE_ID_MATCH_EVBIT | INPUT_DEVICE_ID_MATCH_SWBIT,
+		.evbit = { BIT_MASK(EV_SW) },
+		.swbit = { [BIT_WORD(SW_LID)] = BIT_MASK(SW_LID) },
+	},
+	{ },
+};
+
+static struct input_handler nvt_lid_handler = {
+	.event = nvt_lid_event,
+	.connect = nvt_lid_connect,
+	.disconnect = nvt_lid_disconnect,
+	.name = "nvt_lid",
+	.id_table = nvt_lid_ids,
+};
+
+static void nvt_lid_init(struct nvt_ts_data *ts)
+{
+	INIT_WORK(&ts->lid_work, nvt_lid_work);
+	if (input_register_handler(&nvt_lid_handler))
+		NVT_ERR("failed to follow the lid switch\n");
+}
+
+static void nvt_lid_deinit(struct nvt_ts_data *ts)
+{
+	input_unregister_handler(&nvt_lid_handler);
+	cancel_work_sync(&ts->lid_work);
+}
+#endif
+
 /*******************************************************
 Description:
 	Novatek touchscreen spi read/write core function.
@@ -3434,6 +3553,7 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 
 #if WAKEUP_GESTURE
 	nvt_double_tap_init(ts);
+	nvt_lid_init(ts);
 #endif
 
 	bTouchIsAwake = 1;
@@ -3575,6 +3695,7 @@ static int32_t nvt_ts_remove(struct spi_device *client)
 	NVT_LOG("Removing driver...\n");
 
 #if WAKEUP_GESTURE
+	nvt_lid_deinit(ts);
 	nvt_double_tap_deinit(ts);
 #endif
 
@@ -3689,6 +3810,7 @@ static void nvt_ts_shutdown(struct spi_device *client)
 	NVT_LOG("Shutdown driver...\n");
 
 #if WAKEUP_GESTURE
+	nvt_lid_deinit(ts);
 	nvt_double_tap_deinit(ts);
 #endif
 
@@ -3783,7 +3905,7 @@ static int32_t nvt_ts_suspend(struct device *dev)
 	pm_stay_awake(dev);
 	ts->ic_state = NVT_IC_SUSPEND_IN;
 
-	ts->gesture_mode = ts->db_wakeup;
+	ts->gesture_mode = ts->lid_closed ? 0 : ts->db_wakeup;
 
 	if (!ts->gesture_mode)
 		nvt_irq_enable(false);

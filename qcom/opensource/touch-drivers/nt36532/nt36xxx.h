@@ -170,6 +170,8 @@ struct nvt_ts_data {
 	int db_wakeup;
 	int gesture_mode;
 	struct kobject *touchpanel_kobj;
+	bool lid_closed;
+	struct work_struct lid_work;
 #if defined(NVT_PEN_CONNECT_STRATEGY)
 	struct work_struct pen_charge_state_change_work;
 	struct notifier_block pen_charge_state_notifier;
