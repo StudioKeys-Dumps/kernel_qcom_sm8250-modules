@@ -13,6 +13,7 @@
 #include <linux/dma-mapping.h>
 #include <linux/of.h>
 #include <linux/freezer.h>
+#include <linux/compat.h>
 #include <sound/core.h>
 #include <sound/soc.h>
 #include <sound/soc-dapm.h>
@@ -3892,10 +3893,9 @@ static int msm_lsm_module_params_put(struct snd_kcontrol *kcontrol,
 	u8 *params;
 	int param_size;
 	u8 *params_temp;
-#ifndef __LP64__
 	uintptr_t ptr_32;
 	void *temp_ptr = NULL;
-#endif
+	bool compat = in_compat_syscall();
 	struct lsm_priv *prtd;
 	size_t p_size = 0, count;
 	struct snd_pcm_runtime *runtime;
@@ -3904,9 +3904,7 @@ static int msm_lsm_module_params_put(struct snd_kcontrol *kcontrol,
 	struct snd_lsm_module_params *p_data = NULL;
 	struct snd_lsm_module_params lsm_params;
 	struct snd_pcm_substream *substream = NULL;
-#ifndef __LP64__
 	struct lsm_params_info temp_ptr_info;
-#endif
 	struct lsm_params_info_v2 *ptr_info_v2 = NULL;
 
 	get_substream_info(kcontrol, &substream);
@@ -3925,18 +3923,18 @@ static int msm_lsm_module_params_put(struct snd_kcontrol *kcontrol,
 	if (copy_from_user(p_data, bytes, size))
 		pr_err("%s: Error copying from user", __func__);
 
-#ifdef __LP64__
-	lsm_params = *p_data;
-#else
-	/*pack lsm_params to handle 32/64 bit issue*/
-	temp_ptr = (void *)p_data;
-	ptr_32 = (uintptr_t)(*((__u8 **) temp_ptr));
-	lsm_params.params = (__u8 *)LSM_32B_ADDR_TRANSLATE(ptr_32);
-	temp_ptr = temp_ptr + LSM_ALIGN_4BYTE(sizeof(__u8));
-	lsm_params.num_params = *((__u32 *) temp_ptr);
-	temp_ptr = temp_ptr + LSM_ALIGN_4BYTE(sizeof(__u32));
-	lsm_params.data_size = *((__u32 *) temp_ptr);
-#endif
+	if (!compat) {
+		lsm_params = *p_data;
+	} else {
+		/*pack lsm_params to handle 32/64 bit issue*/
+		temp_ptr = (void *)p_data;
+		ptr_32 = (uintptr_t)(*((__u8 **) temp_ptr));
+		lsm_params.params = (__u8 *)LSM_32B_ADDR_TRANSLATE(ptr_32);
+		temp_ptr = temp_ptr + LSM_ALIGN_4BYTE(sizeof(__u8));
+		lsm_params.num_params = *((__u32 *) temp_ptr);
+		temp_ptr = temp_ptr + LSM_ALIGN_4BYTE(sizeof(__u32));
+		lsm_params.data_size = *((__u32 *) temp_ptr);
+	}
 
 	if (lsm_params.num_params > LSM_PARAMS_MAX) {
 		dev_err(rtd->dev, "%s: %s: Invalid num_params %d\n",
@@ -3946,13 +3944,12 @@ static int msm_lsm_module_params_put(struct snd_kcontrol *kcontrol,
 		goto err_free_pdata;
 	}
 
-#ifdef __LP64__
-	p_size = lsm_params.num_params *
-			(sizeof(struct lsm_params_info_v2));
-#else
-	p_size = lsm_params.num_params *
-			(sizeof(struct lsm_params_info) - LSM_POINTER_SIZE_32B);
-#endif
+	if (!compat)
+		p_size = lsm_params.num_params *
+				(sizeof(struct lsm_params_info_v2));
+	else
+		p_size = lsm_params.num_params *
+				(sizeof(struct lsm_params_info) - LSM_POINTER_SIZE_32B);
 
 	if (lsm_params.data_size != p_size) {
 		dev_err(rtd->dev,
@@ -3984,25 +3981,22 @@ static int msm_lsm_module_params_put(struct snd_kcontrol *kcontrol,
 	params_temp = params;
 
 	for (count = 0; count < lsm_params.num_params; count++) {
-#ifdef __LP64__
-		param_size = sizeof(struct lsm_params_info_v2);
-		info_v2.module_id = ((struct lsm_params_info_v2 *)(params))->module_id;
-		info_v2.param_id = ((struct lsm_params_info_v2 *)(params))->param_id;
-		info_v2.param_size = ((struct lsm_params_info_v2 *)(params))->param_size;
-		info_v2.param_data = ((struct lsm_params_info_v2 *)(params))->param_data;
-		info_v2.param_type = ((struct lsm_params_info_v2 *)(params))->param_type;
-		info_v2.instance_id = INSTANCE_ID_0;
-		info_v2.stage_idx = LSM_STAGE_INDEX_FIRST;
-		info_v2.model_id = 0;
-#else
-		/* convert to V2 param info struct from legacy param info */
-		param_size = pack_lsm_params_info(&temp_ptr_info, params);
-		info_v2.module_id = temp_ptr_info.module_id;
-		info_v2.param_id = temp_ptr_info.param_id;
-		info_v2.param_size = temp_ptr_info.param_size;
-		info_v2.param_data = temp_ptr_info.param_data;
-		info_v2.param_type = temp_ptr_info.param_type;
-#endif
+		if (!compat) {
+			param_size = sizeof(struct lsm_params_info_v2);
+			info_v2.module_id = ((struct lsm_params_info_v2 *)(params))->module_id;
+			info_v2.param_id = ((struct lsm_params_info_v2 *)(params))->param_id;
+			info_v2.param_size = ((struct lsm_params_info_v2 *)(params))->param_size;
+			info_v2.param_data = ((struct lsm_params_info_v2 *)(params))->param_data;
+			info_v2.param_type = ((struct lsm_params_info_v2 *)(params))->param_type;
+		} else {
+			/* convert to V2 param info struct from legacy param info */
+			param_size = pack_lsm_params_info(&temp_ptr_info, params);
+			info_v2.module_id = temp_ptr_info.module_id;
+			info_v2.param_id = temp_ptr_info.param_id;
+			info_v2.param_size = temp_ptr_info.param_size;
+			info_v2.param_data = temp_ptr_info.param_data;
+			info_v2.param_type = temp_ptr_info.param_type;
+		}
 		info_v2.instance_id = INSTANCE_ID_0;
 		info_v2.stage_idx = LSM_STAGE_INDEX_FIRST;
 		info_v2.model_id = 0;
