@@ -8290,7 +8290,7 @@ struct asm_stream_cmd_open_shared_io {
 	struct asm_multi_channel_pcm_fmt_blk_v3         fmt;
 	struct avs_shared_map_region_payload            map_region_pos_buf;
 	struct avs_shared_map_region_payload            map_region_circ_buf;
-	struct asm_shared_watermark_level watermark[0];
+	struct asm_shared_watermark_level watermark[];
 } __packed;
 
 #define ASM_STREAM_CMD_OPEN_READ_V3                 0x00010DB4
