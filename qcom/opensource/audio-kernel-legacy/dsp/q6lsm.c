@@ -2130,14 +2130,14 @@ static int q6lsm_mmapcallback(struct apr_client_data *data, void *priv)
 		return 0;
 	}
 
-	if (data->payload_size < (2 * sizeof(uint32_t))) {
+	if (data->payload_size < sizeof(uint32_t)) {
 		pr_err("%s: payload has invalid size[%d]\n", __func__,
 			data->payload_size);
 		return -EINVAL;
 	}
 
 	command = payload[0];
-	retcode = payload[1];
+	retcode = data->payload_size >= 2 * sizeof(uint32_t) ? payload[1] : 0;
 	sid = (data->token >> 8) & 0x0F;
 	pr_debug("%s: opcode 0x%x command 0x%x return code 0x%x SID 0x%x\n",
 		 __func__, data->opcode, command, retcode, sid);
