@@ -4340,6 +4340,7 @@ static int msm_lsm_det_event_info_get(struct snd_kcontrol *kcontrol,
 	struct snd_lsm_event_status *user;
 	struct snd_pcm_substream *substream;
 	uint16_t status = 0, payload_size = 0;
+	uint8_t *payload;
 
 	if (get_substream_info(kcontrol, &substream))
 		return 0;
@@ -4374,13 +4375,17 @@ static int msm_lsm_det_event_info_get(struct snd_kcontrol *kcontrol,
 
 		spin_lock_irqsave(&prtd->event_lock, flags);
 
-		if (prtd->det_event) {
+		if (prtd->lsm_client->event_type ==
+		    LSM_DET_EVENT_TYPE_GENERIC && prtd->det_event) {
 			payload_size = prtd->det_event->payload_size;
 			status = prtd->det_event->status;
-			spin_unlock_irqrestore(&prtd->event_lock,
-					flags);
-		}
-		else {
+			payload = prtd->det_event->payload;
+		} else if (prtd->lsm_client->event_type ==
+			   LSM_DET_EVENT_TYPE_LEGACY && prtd->event_status) {
+			payload_size = prtd->event_status->payload_size;
+			status = prtd->event_status->status;
+			payload = prtd->event_status->payload;
+		} else {
 			spin_unlock_irqrestore(&prtd->event_lock,
 					flags);
 			dev_err(rtd->dev,
@@ -4392,20 +4397,19 @@ static int msm_lsm_det_event_info_get(struct snd_kcontrol *kcontrol,
 		}
 
 		if (user->payload_size < payload_size) {
+			spin_unlock_irqrestore(&prtd->event_lock,
+					flags);
 			dev_err(rtd->dev,
 				"%s: provided %d bytes isn't enough, needs %d bytes\n",
 					__func__, user->payload_size,
 					payload_size);
-			spin_unlock_irqrestore(&prtd->event_lock,
-					flags);
 			err = -ENOMEM;
 			goto err_free_user_unlock;
 		}
 
 		user->status = status;
 		user->payload_size = payload_size;
-		memcpy(user->payload, prtd->det_event->payload,
-				payload_size);
+		memcpy(user->payload, payload, payload_size);
 		spin_unlock_irqrestore(&prtd->event_lock,
 					flags);
 
@@ -4765,8 +4769,15 @@ static long msm_lsm_cdev_ioctl(struct file *file,
 			spin_lock_irqsave(&prtd->event_lock, flags);
 
 
-			if (prtd->det_event) {
+			if (prtd->lsm_client->event_type ==
+			    LSM_DET_EVENT_TYPE_GENERIC && prtd->det_event) {
 				lsm_info.det_status = prtd->det_event->status;
+				spin_unlock_irqrestore(&prtd->event_lock,
+						flags);
+			} else if (prtd->lsm_client->event_type ==
+				   LSM_DET_EVENT_TYPE_LEGACY &&
+				   prtd->event_status) {
+				lsm_info.det_status = prtd->event_status->status;
 				spin_unlock_irqrestore(&prtd->event_lock,
 						flags);
 			} else {
@@ -4776,8 +4787,8 @@ static long msm_lsm_cdev_ioctl(struct file *file,
 					"%s: %s: prtd->event_status is NULL\n",
 						__func__,
 						"SNDRV_LSM_GENERIC_DET_EVENT");
+				lsm_info.det_status = 0;
 				rc = -EINVAL;
-				break;
 			}
 
 		} else if (xchg) {
