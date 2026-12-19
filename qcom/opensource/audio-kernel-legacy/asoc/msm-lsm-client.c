@@ -1936,7 +1936,7 @@ static int msm_lsm_check_event_type(struct lsm_client *lsm_client,
 struct snd_lsm_event_status32 {
 	u16 status;
 	u16 payload_size;
-	u8 payload[0];
+	u8 payload[];
 };
 
 struct snd_lsm_event_status_v3_32 {
@@ -1944,7 +1944,7 @@ struct snd_lsm_event_status_v3_32 {
 	u32 timestamp_msw;
 	u16 status;
 	u16 payload_size;
-	u8 payload[0];
+	u8 payload[];
 };
 
 struct snd_lsm_sound_model_v2_32 {
@@ -1990,7 +1990,7 @@ struct lsm_params_get_info_32 {
 	u32 param_size;
 	uint32_t param_type;
 	__u16 stage_idx;
-	u8 payload[0];
+	u8 payload[];
 } __packed;
 
 struct snd_lsm_module_params_32 {
