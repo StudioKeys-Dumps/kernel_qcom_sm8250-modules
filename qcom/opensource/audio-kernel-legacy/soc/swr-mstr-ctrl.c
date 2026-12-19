@@ -2249,6 +2249,14 @@ exit:
 	return ret;
 }
 
+static void swrm_wake_irq_arm(struct swr_mstr_ctrl *swrm, bool arm)
+{
+	if (swrm->wake_irq_armed == arm)
+		return;
+	if (!irq_set_irq_wake(swrm->wake_irq, arm))
+		swrm->wake_irq_armed = arm;
+}
+
 static irqreturn_t swrm_wakeup_interrupt(int irq, void *dev)
 {
 	struct swr_mstr_ctrl *swrm = dev;
@@ -2271,6 +2279,7 @@ static irqreturn_t swrm_wakeup_interrupt(int irq, void *dev)
 			if (!irqd_irq_disabled(
 			    irq_get_irq_data(swrm->wake_irq)))
 				disable_irq_nosync(swrm->wake_irq);
+			swrm_wake_irq_arm(swrm, false);
 			mutex_unlock(&swrm->irq_lock);
 		}
 		mutex_unlock(&swrm->devlock);
@@ -2290,6 +2299,7 @@ static irqreturn_t swrm_wakeup_interrupt(int irq, void *dev)
 		if (!irqd_irq_disabled(
 		    irq_get_irq_data(swrm->wake_irq)))
 			disable_irq_nosync(swrm->wake_irq);
+		swrm_wake_irq_arm(swrm, false);
 		mutex_unlock(&swrm->irq_lock);
 	}
 	pm_runtime_get_sync(swrm->dev);
@@ -3046,6 +3056,7 @@ static void swrm_remove(struct platform_device *pdev)
 		}
 		free_irq(swrm->irq, swrm);
 	} else if (swrm->wake_irq > 0) {
+		swrm_wake_irq_arm(swrm, false);
 		free_irq(swrm->wake_irq, swrm);
 	}
 	cancel_work_sync(&swrm->wakeup_work);
@@ -3119,6 +3130,7 @@ static int swrm_runtime_resume(struct device *dev)
 				if (!irqd_irq_disabled(
 				    irq_get_irq_data(swrm->wake_irq)))
 					disable_irq_nosync(swrm->wake_irq);
+				swrm_wake_irq_arm(swrm, false);
 				mutex_unlock(&swrm->irq_lock);
 			}
 			if (swrm->ipc_wakeup)
@@ -3299,6 +3311,7 @@ static int swrm_runtime_suspend(struct device *dev)
 				irq_data = irq_get_irq_data(swrm->wake_irq);
 				if (irq_data && irqd_irq_disabled(irq_data))
 					enable_irq(swrm->wake_irq);
+				swrm_wake_irq_arm(swrm, true);
 			} else if (swrm->ipc_wakeup) {
 				msm_aud_evt_blocking_notifier_call_chain(
 					SWR_WAKE_IRQ_REGISTER, (void *)swrm);
@@ -3394,7 +3407,7 @@ int swrm_register_wake_irq(struct swr_mstr_ctrl *swrm)
 				__func__, ret);
 			return -EINVAL;
 		}
-		irq_set_irq_wake(swrm->wake_irq, 1);
+		swrm_wake_irq_arm(swrm, true);
 	}
 	return ret;
 }
