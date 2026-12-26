@@ -1732,7 +1732,7 @@ int cam_smmu_reserve_sec_heap(int32_t smmu_hdl,
 	if (IS_ERR_OR_NULL(secheap_buf->attach)) {
 		rc = PTR_ERR(secheap_buf->attach);
 		CAM_ERR(CAM_SMMU, "Error: dma buf attach failed");
-		goto err_put;
+		goto err_out;
 	}
 
 	secheap_buf->table = dma_buf_map_attachment_unlocked(secheap_buf->attach,
@@ -1774,8 +1774,6 @@ err_unmap_sg:
 err_detach:
 	dma_buf_detach(secheap_buf->buf,
 		secheap_buf->attach);
-err_put:
-	dma_buf_put(secheap_buf->buf);
 err_out:
 	mutex_unlock(&iommu_cb_set.cb_info[idx].lock);
 	return rc;
@@ -1826,7 +1824,8 @@ int cam_smmu_release_sec_heap(int32_t smmu_hdl)
 	dma_buf_unmap_attachment_unlocked(secheap_buf->attach,
 		secheap_buf->table, DMA_BIDIRECTIONAL);
 	dma_buf_detach(secheap_buf->buf, secheap_buf->attach);
-	dma_buf_put(secheap_buf->buf);
+	/* The memory manager owns the buffer and drops its reference */
+	secheap_buf->buf = NULL;
 	iommu_cb_set.cb_info[idx].is_secheap_allocated = false;
 	mutex_unlock(&iommu_cb_set.cb_info[idx].lock);
 
