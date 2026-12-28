@@ -419,9 +419,14 @@ struct snd_codec {
 	__u32 format;
 	__u32 align;
 	union snd_codec_options options;
-	__u32 compr_passthr;
-	/* reserved[0] is compr_passthr and reserved[1] is flags */
-	__u32 reserved[3];
+	/* Keep the codec ABI aligned with common's compressed core. */
+	union {
+		__u32 pcm_format;
+		/* Source compatibility for non-GKI legacy users. */
+		__u32 compr_passthr;
+	};
+	/* GKI uses reserved[0] for compr_passthr and reserved[1] for flags. */
+	__u32 reserved[2];
 } __attribute__((packed, aligned(4)));
 
 /** struct snd_codec_metadata
