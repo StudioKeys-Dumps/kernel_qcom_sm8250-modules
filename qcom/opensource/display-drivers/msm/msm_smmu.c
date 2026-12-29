@@ -571,6 +571,7 @@ static int msm_smmu_probe(struct platform_device *pdev)
 	client = devm_kzalloc(&pdev->dev, sizeof(*client), GFP_KERNEL);
 	if (!client)
 		return -ENOMEM;
+	INIT_LIST_HEAD(&client->smmu_list);
 
 	client->dev = &pdev->dev;
 	client->domain = iommu_get_domain_for_dev(client->dev);
@@ -601,8 +602,13 @@ static int msm_smmu_probe(struct platform_device *pdev)
 	mutex_unlock(&smmu_list_lock);
 
 	ret = component_add(&pdev->dev, &msm_smmu_comp_ops);
-	if (ret)
+	if (ret) {
 		pr_err("component add failed\n");
+		iommu_set_fault_handler(client->domain, NULL, NULL);
+		mutex_lock(&smmu_list_lock);
+		list_del_init(&client->smmu_list);
+		mutex_unlock(&smmu_list_lock);
+	}
 
 	return ret;
 }
@@ -614,18 +620,15 @@ static int msm_smmu_remove(struct platform_device *pdev)
 #endif
 {
 	struct msm_smmu_client *client;
-	struct msm_smmu_client *curr, *next;
 
 	client = platform_get_drvdata(pdev);
 	client->domain_attached = false;
+	component_del(&pdev->dev, &msm_smmu_comp_ops);
+	iommu_set_fault_handler(client->domain, NULL, NULL);
 
 	mutex_lock(&smmu_list_lock);
-	list_for_each_entry_safe(curr, next, &sde_smmu_list, smmu_list) {
-		if (curr == client) {
-			list_del(&client->smmu_list);
-			break;
-		}
-	}
+	if (!list_empty(&client->smmu_list))
+		list_del_init(&client->smmu_list);
 	mutex_unlock(&smmu_list_lock);
 
 #if (KERNEL_VERSION(6, 10, 0) > LINUX_VERSION_CODE)
