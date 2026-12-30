@@ -311,7 +311,8 @@ static void programmable_fetch_config(struct sde_encoder_phys *phys_enc,
 	m = phys_enc->sde_kms->catalog;
 
 	phys_enc->pf_time_in_us = 0;
-	vfp_fetch_lines = programmable_fetch_get_num_lines(vid_enc, timing);
+	if (!vid_enc->no_prog_fetch)
+		vfp_fetch_lines = programmable_fetch_get_num_lines(vid_enc, timing);
 	if (vfp_fetch_lines) {
 		vert_total = get_vertical_total(timing);
 		horiz_total = get_horizontal_total(timing);
@@ -742,6 +743,7 @@ static void sde_encoder_phys_vid_setup_timing_engine(
 	u32 qsync_min_fps = 0;
 	unsigned long lock_flags;
 	struct sde_hw_intf_cfg intf_cfg = { 0 };
+	struct intf_status intf_status = { 0 };
 	bool is_split_link = false;
 	bool avr_enabled = sde_connector_get_qsync_mode(phys_enc->connector);
 	enum msm_disp_op disp_op;
@@ -803,6 +805,11 @@ static void sde_encoder_phys_vid_setup_timing_engine(
 	if (phys_enc->cont_splash_enabled) {
 		SDE_DEBUG_VIDENC(vid_enc,
 			"skipping intf programming since cont splash is enabled\n");
+		if (phys_enc->hw_intf->ops.get_status[disp_op]) {
+			phys_enc->hw_intf->ops.get_status[disp_op](phys_enc->hw_intf,
+					&intf_status);
+			vid_enc->no_prog_fetch = !intf_status.is_prog_fetch_en;
+		}
 		goto exit;
 	}
 
@@ -2867,6 +2874,7 @@ exit:
 	SDE_EVT32(DRMID(phys_enc->parent),
 		atomic_read(&phys_enc->pending_retire_fence_cnt), phys_enc->split_role);
 	phys_enc->vfp_cached = 0;
+	vid_enc->no_prog_fetch = false;
 	atomic_set(&phys_enc->pending_te_deassert_cnt, 0);
 	phys_enc->enable_state = SDE_ENC_DISABLED;
 }

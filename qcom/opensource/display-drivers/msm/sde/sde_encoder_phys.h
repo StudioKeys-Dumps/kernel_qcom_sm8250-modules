@@ -566,11 +566,13 @@ static inline int sde_encoder_hw_fence_signal(struct sde_encoder_phys *phys_enc)
  * @base:	Baseclass physical encoder structure
  * @timing_params: Current timing parameter
  * @error_count: Number of consecutive kickoffs that experienced an error
+ * @no_prog_fetch: Timing engine was started by the bootloader without prog fetch
  */
 struct sde_encoder_phys_vid {
 	struct sde_encoder_phys base;
 	struct intf_timing_params timing_params;
 	int error_count;
+	bool no_prog_fetch;
 };
 
 /**
