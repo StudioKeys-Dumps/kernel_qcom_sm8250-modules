@@ -4122,7 +4122,7 @@ static void nvt_panel_notifier_callback(enum panel_event_notifier_tag tag,
 		break;
 	case DRM_PANEL_EVENT_UNBLANK:
 		if (notification->notif_data.early_trigger) {
-			if (bTouchIsAwake) {
+			if (bTouchIsAwake && !notification->notif_data.keep_power) {
 				NVT_LOG("unblank of a panel that was not blanked\n");
 				flush_workqueue(ts->event_wq);
 				nvt_ts_suspend(&ts->client->dev);
