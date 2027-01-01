@@ -560,6 +560,30 @@ int dsi_panel_power_off(struct dsi_panel *panel)
 
 	return rc;
 }
+
+static int dsi_panel_gesture_power_off(struct drm_panel *drm_panel)
+{
+	struct dsi_panel *panel = container_of(drm_panel, struct dsi_panel,
+					       drm_panel);
+
+	mutex_lock(&panel->panel_lock);
+	panel->keep_power = false;
+	if (panel->gesture_powered) {
+		if (gpio_is_valid(panel->reset_config.reset_gpio) &&
+		    !panel->reset_gpio_always_on)
+			gpio_set_value(panel->reset_config.reset_gpio, 0);
+		dsi_pwr_gesture_release(&panel->power_info);
+		panel->gesture_powered = false;
+	}
+	mutex_unlock(&panel->panel_lock);
+
+	return 0;
+}
+
+static const struct drm_panel_funcs dsi_panel_drm_funcs = {
+	.unprepare = dsi_panel_gesture_power_off,
+};
+
 static int dsi_panel_tx_cmd_set(struct dsi_panel *panel,
 				enum dsi_cmd_set_type type, bool do_peripheral_flush)
 {
@@ -4789,7 +4813,7 @@ struct dsi_panel *dsi_panel_get(struct device *parent,
 
 	panel->power_mode = SDE_MODE_DPMS_OFF;
 	drm_panel_init(&panel->drm_panel, &panel->mipi_device.dev,
-			NULL, DRM_MODE_CONNECTOR_DSI);
+			&dsi_panel_drm_funcs, DRM_MODE_CONNECTOR_DSI);
 	panel->mipi_device.dev.of_node = of_node;
 
 	drm_panel_add(&panel->drm_panel);

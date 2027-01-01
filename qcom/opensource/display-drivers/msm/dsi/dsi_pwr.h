@@ -91,6 +91,7 @@ int dsi_pwr_get_dt_vreg_data(struct device *dev,
 int dsi_pwr_enable_regulator(struct dsi_regulator_info *regs, bool enable);
 
 int dsi_pwr_gesture_regulator(struct dsi_regulator_info *regs, bool enable);
+void dsi_pwr_gesture_release(struct dsi_regulator_info *regs);
 
 /**
  * dsi_pwr_panel_regulator_mode_set()

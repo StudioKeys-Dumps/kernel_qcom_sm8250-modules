@@ -472,6 +472,21 @@ error:
 	return rc;
 }
 
+void dsi_pwr_gesture_release(struct dsi_regulator_info *regs)
+{
+	struct dsi_regulator_info one = { .count = 1 };
+	int i;
+
+	for (i = regs->count - 1; i >= 0; i--) {
+		one.vregs = &regs->vregs[i];
+		if (!one.vregs->gesture_off)
+			(void)dsi_pwr_enable_vregs(&one, false);
+	}
+
+	if (regs->refcount)
+		regs->refcount--;
+}
+
 /*
  * dsi_pwr_panel_regulator_mode_set()
  * set the AB/IBB regulator mode for OLED panel
