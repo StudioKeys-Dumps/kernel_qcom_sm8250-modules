@@ -258,6 +258,14 @@ static void nvt_lid_work(struct work_struct *work)
 	if (ts->ts_pinctrl)
 		pinctrl_select_state(ts->ts_pinctrl, ts->pinctrl_state_suspend);
 	ts->gesture_mode = 0;
+	mutex_unlock(&ts->lock);
+
+#if defined(CONFIG_DRM_PANEL)
+	if (active_panel && active_panel->funcs &&
+	    active_panel->funcs->unprepare)
+		active_panel->funcs->unprepare(active_panel);
+#endif
+	return;
 out:
 	mutex_unlock(&ts->lock);
 }
